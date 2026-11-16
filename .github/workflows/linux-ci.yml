@@ -1,0 +1,39 @@
+name: Linux build and tests
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ubuntu:
+    name: Ubuntu / C++17 / synthetic regression and X11 smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install build and GUI-test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libx11-dev libminizip-dev zlib1g-dev xvfb xauth python3
+
+      - name: Compile and test developer build
+        run: JOBS=2 ./build.sh
+
+      - name: Check minimal emulator-only build is isolated
+        shell: bash
+        run: |
+          JOBS=2 ./build_emulator.sh
+          test -x bin/Cipher7800
+          test -f lib/libCipher7800Core.so.1.0.0
+          test -L lib/libCipher7800Core.so.1
+          test -L lib/libCipher7800Core.so
+          test "$(find bin -maxdepth 1 -type f | wc -l)" -eq 1
+          test "$(find lib -maxdepth 1 -type f | wc -l)" -eq 1
+          test "$(find lib -maxdepth 1 -type l | wc -l)" -eq 2

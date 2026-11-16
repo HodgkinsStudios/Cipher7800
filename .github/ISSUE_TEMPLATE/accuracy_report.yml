@@ -1,0 +1,34 @@
+name: Hardware accuracy / compatibility report
+about: Report a behavior discrepancy with evidence or a reproducible trace
+title: "[Accuracy] "
+labels: [accuracy]
+body:
+  - type: markdown
+    attributes:
+      value: "Provide independent hardware/specification evidence when possible. A ROM loading does not establish gameplay compatibility. Do not upload copyrighted ROM/BIOS data."
+  - type: dropdown
+    id: subsystem
+    attributes:
+      label: Subsystem
+      options: [SALLY CPU, MARIA, CPU/MARIA timing, RIOT, TIA, POKEY, Cartridge banking, BIOS/memory, Input, Frontend, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed discrepancy
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected hardware behavior and reference evidence
+      description: Cite documentation, trace reference, or legal public test ROM, if available.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps / tested version
+    validations:
+      required: true
