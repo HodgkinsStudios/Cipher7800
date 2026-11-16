@@ -1,0 +1,81 @@
+name: Publish Cipher7800 v0.1
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-v0.1.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: github.repository == 'HodgkinsStudios/Cipher7800'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Create stable v0.1 release from validated original source commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_COMMIT: 0f7420d420877b5b70c18434d6ad13daf2bcfee6
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v0.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "The v0.1 GitHub release already exists; not duplicating it."
+            exit 0
+          fi
+
+          cat > "$RUNNER_TEMP/cipher7800-v0.1-release-notes.md" <<'RELEASE_NOTES'
+          ## Cipher7800 v0.1 — Initial experimental source release
+
+          Cipher7800 is a C++17 Atari 7800 emulator by HodgkinsStudios, featuring a standalone shared emulation core and a native Linux/X11 frontend. This first public source release is an **experimental preview**, not a hardware-accurate or general-compatibility-certified emulator.
+
+          ### Included
+          - Direct cartridge loading for `.a78`, `.bin`, and `.rom`, plus Store/Deflate `.zip` archive loading with integrity checks.
+          - Native X11 frontend with file selection, BIOS controls, configurable keyboard inputs, optional SDL2 gamepad handling, and audio.
+          - Partial SALLY 6502C, MARIA, RIOT, TIA, POKEY and selected cartridge-board emulation.
+          - Standalone `libCipher7800Core.so.1` C++17 shared core, C ABI v1.9, and Code::Blocks project files.
+          - Emulator-only and developer build scripts, synthetic tests, and technical documentation.
+
+          ### Build on Ubuntu/Linux
+
+          ```bash
+          sudo apt update
+          sudo apt install build-essential libx11-dev libminizip-dev zlib1g-dev
+          ./build_emulator.sh
+          ./bin/Cipher7800
+          ```
+
+          The native frontend targets Linux/X11 or XWayland. Optional `zenity`/`kdialog` and SDL2 can be installed for file dialogs and gamepad integration. This release provides source archives, **not prebuilt executables**. No commercial game ROMs or BIOS files are distributed.
+
+          ### Verification and important limitations
+          - The repository records **48/48 synthetic regression suites passing**, plus two local GUI smoke tests and an ABI export check (41 symbols). The initial main-branch GitHub Actions Linux build and tests also passed.
+          - **Zero commercial games are certified fully playable.** ROM loading and synthetic tests are not proof of general compatibility.
+          - MARIA DLI/NMI delivery, CPU/DMA arbitration, certain cartridge expansions, PAL/NTSC accuracy, and TIA/POKEY audio remain incomplete or approximate.
+          - Native Windows and macOS frontends are not provided.
+
+          Refer to `docs/SYSTEM_COMPLETENESS_ACCURACY_AUDIT.md` and `docs/BUILD_AND_USAGE.md` for details. The repository has **no approved open-source license yet**; consult `docs/LICENSING.md` before redistributing or reusing its code.
+
+          **Release type:** Stable GitHub release flag (not a pre-release), while the emulator itself remains experimental.
+          RELEASE_NOTES
+
+          gh release create v0.1 \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$RELEASE_COMMIT" \
+            --title "Cipher7800 v0.1" \
+            --notes-file "$RUNNER_TEMP/cipher7800-v0.1-release-notes.md" \
+            --latest
+
+      - name: Verify release is published and not a pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release view v0.1 --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,url --jq '
+            if .tagName == "v0.1" and .isDraft == false and .isPrerelease == false
+            then .url
+            else error("Release exists but is draft, prerelease, or has the wrong tag")
+            end'
