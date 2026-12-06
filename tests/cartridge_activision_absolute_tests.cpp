@@ -39,12 +39,59 @@ int main(){auto* c=cipher7800_create();assert(c);
         wr(c,0x8000,7);assert(rd(c,0x4000)==0xa2u); // ignore unrecognized selector
         wr(c,0x8000,1);assert(rd(c,0x4000)==0xa0u);
     }
+    // Conflicting legacy flags with unique physical sizes resolve generically.
+    for(unsigned banks:{4u,8u}){
+        auto b=image(banks,0x0300,2,0);
+        assert(cipher7800_load_rom_bytes(c,b.data(),b.size(),"ambiguous board"));
+        assert(cipher7800_mapper_supported(c));
+        if(banks==4){wr(c,0x8000,2);assert(rd(c,0x4000)==0xa2);}
+        else {wr(c,0xff83,0);assert(rd(c,0xa000)==0xa6);}
+    }
+    auto ambiguous=image(6,0x0300,2,0);
+    assert(cipher7800_load_rom_bytes(c,ambiguous.data(),ambiguous.size(),"ambiguous unsupported geometry"));
+    assert(!cipher7800_mapper_supported(c));
     auto bad=image(7,0x0100,2,0);
     assert(cipher7800_load_rom_bytes(c,bad.data(),bad.size(),"undersized"));
     assert(!cipher7800_mapper_supported(c));
     bad=image(8,0x0100|0x2000,2,0);
     assert(cipher7800_load_rom_bytes(c,bad.data(),bad.size(),"exotic"));
     assert(!cipher7800_mapper_supported(c));
+    // An old plain SG header can only be inferred as AB when the standard
+    // reset is invalid and the alternate fixed window has a native footer.
+    auto legacy=image(8,2,1,0);
+    legacy[128+0x1fffc]=0;legacy[128+0x1fffd]=0;
+    legacy[128+0x1dff9]=0xf7;
+    legacy[128+0x1dffc]=0;legacy[128+0x1dffd]=0xe0;
+    assert(cipher7800_load_rom_bytes(c,legacy.data(),legacy.size(),"legacy alternate"));
+    assert(rd(c,0xe000)==0xae && rd(c,0xfffd)==0xe0);
+    cipher7800_set_bank6_policy(c,0);assert(rd(c,0xfffd)==0);
+    cipher7800_set_bank6_policy(c,2);assert(rd(c,0xfffd)==0xe0);
+    legacy[128+0x1fffd]=0xc0; // conventional vector plausible: no inference
+    assert(cipher7800_load_rom_bytes(c,legacy.data(),legacy.size(),"legacy conventional"));
+    assert(rd(c,0xfffd)==0xc0);
+    legacy[128+0x1fffd]=0;legacy[128+0x1dff9]=0;
+    assert(cipher7800_load_rom_bytes(c,legacy.data(),legacy.size(),"legacy invalid footer"));
+    assert(rd(c,0xfffd)==0);
+    // Contradictory AB+SG legacy footer: only a complete erased AB footer,
+    // native conventional vector and strong repeated SRAM evidence allow SG.
+    auto conflict=image(8,0x0502,2,0);
+    std::fill(conflict.end()-0x2008,conflict.end()-0x2000,0xff);
+    conflict[conflict.size()-7]=0xf7;conflict[conflict.size()-4]=0;conflict[conflict.size()-3]=0xc0;
+    auto pos=conflict.end()-0x4000+0x100;
+    for(uint8_t lo:{0x11,0x22,0x33,0x44}){
+        const uint8_t code[]={0xad,lo,0x51,0x8d,lo,0x51,0xad,lo,0x51,0x8d,lo,0x51,0xee,lo,0x51};
+        pos=std::copy(std::begin(code),std::end(code),pos);
+    }
+    assert(cipher7800_load_rom_bytes(c,conflict.data(),conflict.size(),"conflicting legacy flags"));
+    assert(cipher7800_mapper_supported(c));assert(rd(c,0xfffd)==0xc0);
+    wr(c,0x5111,0x95);wr(c,0x8000,3);assert(rd(c,0x5111)==0x95&&rd(c,0x8000)==0xa6);
+    cipher7800_set_bank6_policy(c,0);assert(rd(c,0xfffd)==0xff);
+    cipher7800_set_bank6_policy(c,2);assert(rd(c,0xfffd)==0xc0);
+    conflict[conflict.size()-0x2008]=0xf7; // non-erased alternate footer
+    assert(cipher7800_load_rom_bytes(c,conflict.data(),conflict.size(),"alternate footer"));assert(rd(c,0xfffd)==0xff);
+    conflict[conflict.size()-0x2008]=0xff;
+    std::fill(conflict.end()-0x4000+0x100,conflict.end()-0x4000+0x100+60,0xea);
+    assert(cipher7800_load_rom_bytes(c,conflict.data(),conflict.size(),"missing SRAM evidence"));assert(rd(c,0xfffd)==0xff);
     cipher7800_destroy(c);
     std::puts("PASS CP12 Activision AB 128K hotspot/bank windows, Absolute 64K, strict sizing & reset");
 }

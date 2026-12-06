@@ -12,7 +12,7 @@ static std::vector<uint8_t> rom(unsigned ver,unsigned type,unsigned audio){
     std::fill(b.begin(),b.begin()+128,0);b[0]=uint8_t(ver);
     const char* magic="ATARI7800";for(unsigned i=0;i<9;++i)b[i+1]=uint8_t(magic[i]);
     b[51]=0x80;b[53]=uint8_t(type>>8);b[54]=uint8_t(type);
-    b[55]=b[56]=1;b[66]=uint8_t(audio);
+    b[55]=b[56]=1;b[67]=uint8_t(audio);
     b[128+0x7ffc]=0;b[128+0x7ffd]=0x80;
     b[128]=0x4c;b[129]=0;b[130]=0x80;
     return b;

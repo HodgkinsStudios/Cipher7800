@@ -31,5 +31,12 @@
     <Unit filename="src/frontend/Gamepad.hpp" />
     <Unit filename="src/frontend/InputConfig.cpp" />
     <Unit filename="src/frontend/InputConfig.hpp" />
+    <Unit filename="src/frontend/DesktopApp.cpp" />
+    <Unit filename="src/frontend/DesktopApp.hpp" />
+    <Unit filename="src/frontend/desktop/DesktopUi.hpp" />
+    <Unit filename="src/frontend/desktop/NativeChooser.hpp" />
+    <Unit filename="src/frontend/desktop/HostFiles.hpp" />
+    <Unit filename="src/frontend/desktop/LogoData.hpp" />
+    <Unit filename="src/frontend/desktop/sdl2_minimal.h" />
  </Project>
 </CodeBlocks_project_file>

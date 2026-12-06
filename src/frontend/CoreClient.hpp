@@ -20,6 +20,11 @@ public:
     bool loadRom(const std::string& p,std::string& err){const bool ok=cipher7800_load_rom(core_,p.c_str());err=cipher7800_last_error(core_);return ok;}
     bool loadBios(const std::string& p,std::string& err){const bool ok=cipher7800_load_bios(core_,p.c_str());err=cipher7800_last_error(core_);return ok;}
     bool tryLoadSavedBios(std::string& err){const bool ok=cipher7800_load_saved_bios(core_);err=cipher7800_last_error(core_);return ok;}
+    bool loadHsc(const std::string& p,std::string& err){const bool ok=cipher7800_load_hsc(core_,p.c_str());err=cipher7800_last_error(core_);return ok;}
+    bool hscAvailable()const{return cipher7800_hsc_available(core_)!=0;}
+    void unloadHsc(){cipher7800_unload_hsc(core_);}
+    bool loadHscNvram(const std::string& p,std::string& err){const bool ok=cipher7800_hsc_load_nvram(core_,p.c_str());err=cipher7800_last_error(core_);return ok;}
+    bool saveHscNvram(const std::string& p,std::string& err){const bool ok=cipher7800_hsc_save_nvram(core_,p.c_str());err=cipher7800_last_error(core_);return ok;}
     void reset(){cipher7800_reset(core_);}
     void setPaused(bool p){cipher7800_pause(core_,p);}
     bool paused()const{return cipher7800_is_paused(core_);}
@@ -29,8 +34,23 @@ public:
     bool biosEnabled()const{return cipher7800_bios_enabled(core_)!=0;}
     void setFixedBank6Override(bool enabled){cipher7800_set_fixed_bank6_override(core_,enabled?1:0);}
     bool fixedBank6Override()const{return cipher7800_fixed_bank6_override(core_)!=0;}
+    unsigned expansionPolicy()const{return cipher7800_expansion_policy(core_);}
+    unsigned expansionType()const{return cipher7800_expansion_type(core_);}
+    void setExpansionPolicy(unsigned mode){cipher7800_set_expansion_policy(core_,mode);}
+    unsigned regionPolicy()const{return cipher7800_region_policy(core_);}
+    void setRegionPolicy(unsigned mode){cipher7800_set_region_policy(core_,mode);}
+    unsigned bank6Policy()const{return cipher7800_bank6_policy(core_);}
+    void setBank6Policy(unsigned mode){cipher7800_set_bank6_policy(core_,mode);}
     bool running()const{return cipher7800_running(core_);}
+    uint64_t frameCount()const{return cipher7800_frame_count(core_);}
+    bool hasVideoSource()const{return romLoaded()||running()||frameCount()!=0;}
     bool mapperSupported()const{return cipher7800_mapper_supported(core_);}
+    void setDifficultySwitches(uint8_t mask){cipher7800_set_difficulty_switches(core_,mask);}
+    uint8_t difficultySwitches()const{return cipher7800_difficulty_switches(core_);}
+    void setLightGun(unsigned p,bool connected,int x,int y,bool trigger){cipher7800_set_lightgun(core_,p,connected,x,y,trigger);}
+    void setPaddles(unsigned p,bool on,uint16_t a,uint16_t b,bool fa,bool fb){cipher7800_set_paddles(core_,p,on,a,b,fa,fb);}
+    bool paddlesConnected(unsigned p)const{return cipher7800_paddles_connected(core_,p)!=0;}
+    bool lightGunConnected(unsigned p)const{return cipher7800_lightgun_connected(core_,p)!=0;}
     void stepFrame(){cipher7800_step_frame(core_);}
     unsigned nominalFps()const{return cipher7800_video_nominal_fps(core_);}
     unsigned audioRate()const{return cipher7800_audio_rate(core_);}

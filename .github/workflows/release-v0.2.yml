@@ -1,0 +1,72 @@
+name: Publish Cipher7800 v0.2 pre-release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-v0.2.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: cipher7800-v0.2-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify reviewed source tree and complete compatibility register
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          actual="$(git ls-tree -r HEAD | grep -v $'\t.github/workflows/release-v0.2.yml$' | sha256sum | cut -d ' ' -f1)"
+          test "$actual" = "639464d1459e4e430fef59e636e05e9d759b790664f83cdfb9d5201fdcbf7ddb"
+          python3 - <<'PY'
+          import csv
+          from collections import Counter
+          with open('docs/ROM_COMPATIBILITY.csv', newline='', encoding='utf-8') as f:
+              rows = list(csv.DictReader(f))
+          assert len(rows) == 1674
+          assert len({r['rom'] for r in rows}) == 1674
+          assert all(len(r['sha256']) == 64 and all(c in '0123456789abcdef' for c in r['sha256']) for r in rows)
+          assert Counter(r['bios_status'] for r in rows) == {'PASS': 1341, 'FAIL': 69, 'UNVERIFIED': 261, 'BAD DUMP': 2, 'UNSUPPORTED': 1}
+          assert Counter(r['bypass_status'] for r in rows) == {'PASS': 1457, 'FAIL': 1, 'UNVERIFIED': 213, 'BAD DUMP': 2, 'UNSUPPORTED': 1}
+          print('Verified 1,674 ROM records and 3,348 primary startup verdicts.')
+          PY
+      - name: Publish source-only v0.2 pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v0.2 --json isPrerelease,isDraft >/dev/null 2>&1; then
+            test "$(gh release view v0.2 --json isPrerelease,isDraft --jq '.isPrerelease and (.isDraft | not)')" = true
+            test "$(git rev-list -n 1 v0.2)" = "$GITHUB_SHA"
+            echo "The v0.2 pre-release already exists for this commit."
+            exit 0
+          fi
+          if git show-ref --verify --quiet refs/tags/v0.2; then
+            test "$(git rev-list -n 1 v0.2)" = "$GITHUB_SHA"
+          fi
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          body = Path('docs/RELEASE_NOTES_v0.2.md').read_text()
+          body = re.sub(r'\]\(([^:/()]+\.md|[^:/()]+\.csv)\)', r'](https://github.com/HodgkinsStudios/Cipher7800/blob/v0.2/docs/\1)', body)
+          body += '\n\nThis is an experimental source-only pre-release. GitHub provides the source ZIP and tarball. No game ROMs or BIOS files are included. Local verification is described in the release checklist.\n'
+          Path(os.environ['RUNNER_TEMP'], 'release-notes.md').write_text(body)
+          PY
+          gh release create v0.2 --target "$GITHUB_SHA" --title "Cipher7800 v0.2" --prerelease --notes-file "$RUNNER_TEMP/release-notes.md"
+          gh release view v0.2 --json tagName,isPrerelease,isDraft,url

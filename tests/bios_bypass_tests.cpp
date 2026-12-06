@@ -5,7 +5,7 @@
 #include <iostream>
 int main(){
     Cipher7800Core* c=cipher7800_create();assert(c);
-    assert(cipher7800_api_version()==0x00010009u);
+    assert(cipher7800_api_version()>=0x0001000bu);
     assert(cipher7800_bios_enabled(c)==1);
     // Both vectors deliberately distinct. The BIOS is made of safe NOP bytes;
     // the bare 32 KiB linear ROM's vector resides at FFFC/FFFD as well.

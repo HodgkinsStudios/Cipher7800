@@ -20,6 +20,11 @@ int main(){
     assert(cipher7800_step_instruction(c)==7); // IRQ vector now accepted
     Cipher7800CpuState s{};s.struct_size=sizeof s;
     assert(cipher7800_cpu_state(c,&s));assert(s.pc==0x8100);
+    // A still-asserted IRQ is recognized immediately after RTI restores I.
+    assert(cipher7800_step_instruction(c)==6);
+    assert(cipher7800_cpu_state(c,&s));assert(s.pc==0x8003);
+    assert(cipher7800_step_instruction(c)==7);
+    assert(cipher7800_cpu_state(c,&s));assert(s.pc==0x8100);
     cipher7800_destroy(c);
-    puts("PASS CP13 NMOS CLI IRQ polling delay executes intervening instruction");
+    puts("PASS CP13 NMOS CLI IRQ polling delay executes intervening instruction; RTI has no delay");
 }

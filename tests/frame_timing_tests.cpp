@@ -35,10 +35,23 @@ int main(){
     cipher7800_step_frame(c);
     assert(cipher7800_frame_timing(c,&info));
     assert(info.frame_number==2 && info.maria_stolen_slots>0);
-    assert(info.cpu_available_slots+info.maria_stolen_slots==29851u);
+    assert(info.cpu_available_slots+info.maria_stolen_slots==29850u);
+    // Two NTSC frames cover exactly 263*227 whole SALLY clocks.
+    assert(29851u+info.cpu_available_slots+info.maria_stolen_slots==263u*227u);
     cipher7800_reset(c);
     assert(cipher7800_frame_timing(c,&info));
     assert(info.frame_number==0 && info.cpu_cycles==0 && info.rasters==0);
+    // Verify the same phase continuity in PAL.
+    std::vector<uint8_t> pal(128+rom.size(),0);
+    pal[0]=3; const char magic[]="ATARI7800";
+    for(unsigned i=0;i<9;++i)pal[i+1]=magic[i];
+    pal[51]=0x80;pal[57]=1;
+    for(unsigned i=0;i<rom.size();++i)pal[128+i]=rom[i];
+    assert(cipher7800_load_rom_bytes(c,pal.data(),pal.size(),"PAL frame phase"));
+    cipher7800_step_frame(c);assert(cipher7800_frame_timing(c,&info));
+    assert(info.rasters==313 && info.cpu_available_slots+info.maria_stolen_slots==35526u);
+    cipher7800_step_frame(c);assert(cipher7800_frame_timing(c,&info));
+    assert(info.rasters==313 && 35526u+info.cpu_available_slots+info.maria_stolen_slots==313u*227u);
     cipher7800_destroy(c);
     puts("PASS CP08 frame-timing ABI: per-frame CPU/DMA partition, resets, null and short-output handling");
 }

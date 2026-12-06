@@ -1,13 +1,13 @@
 // Cipher7800 NMOS 6502/SALLY instruction interpreter.
 // Official opcodes, instruction-level timing, BRK/IRQ/NMI, BCD math.
-// Cycle-exact bus phases, HALT, illegal opcodes and DMA contention are not implemented.
+// Cycle-exact bus phases, HALT and DMA contention remain incomplete.
 #include "Hardware.hpp"
 #include "MemoryBus.hpp"
 #include <array>
 #include <cstdint>
 namespace cipher7800 {
 namespace {
-enum class Op : uint8_t { BAD,ANC,ALR,AXS,LAS,LAX,SAX,SLO,RLA,SRE,RRA,DCP,ISC,ADC,AND,ASL,BCC,BCS,BEQ,BIT,BMI,BNE,BPL,BRK,BVC,BVS,CLC,CLD,CLI,CLV,CMP,CPX,CPY,DEC,DEX,DEY,EOR,INC,INX,INY,JMP,JSR,LDA,LDX,LDY,LSR,NOP,ORA,PHA,PHP,PLA,PLP,ROL,ROR,RTI,RTS,SBC,SEC,SED,SEI,STA,STX,STY,TAX,TAY,TSX,TXA,TXS,TYA};
+enum class Op : uint8_t { BAD,AHX,SHX,SHY,TAS,ANC,ALR,ARR,AXS,LAS,LAX,SAX,SLO,RLA,SRE,RRA,DCP,ISC,ADC,AND,ASL,BCC,BCS,BEQ,BIT,BMI,BNE,BPL,BRK,BVC,BVS,CLC,CLD,CLI,CLV,CMP,CPX,CPY,DEC,DEX,DEY,EOR,INC,INX,INY,JMP,JSR,LDA,LDX,LDY,LSR,NOP,ORA,PHA,PHP,PLA,PLP,ROL,ROR,RTI,RTS,SBC,SEC,SED,SEI,STA,STX,STY,TAX,TAY,TSX,TXA,TXS,TYA};
 enum class Mode : uint8_t { Imp,Acc,Imm,Zp,Zpx,Zpy,Abs,Absx,Absy,Ind,Indx,Indy,Rel };
 struct Inst {Op op=Op::BAD;Mode mode=Mode::Imp;uint8_t clocks=0;bool page=false;};
 const std::array<Inst,256>& instructions(){
@@ -45,8 +45,11 @@ I(EB,SBC,Imm,2);
 // Stable NMOS LAS/TAS stack-load family: LAS $aaaa,Y reads M & S into A,X,S.
 // Unlike unstable mask-store opcodes, LAS has deterministic read semantics.
 P(BB,LAS,Absy,4);
-// Deterministic NMOS immediates; exclude ARR, XAA and unstable mask stores.
-I(0B,ANC,Imm,2);I(2B,ANC,Imm,2);I(4B,ALR,Imm,2);I(CB,AXS,Imm,2);
+// Common NMOS masked-store model. Physical chips can vary with RDY/
+// analogue timing; XAA and immediate LAX remain deliberately unsupported.
+I(93,AHX,Indy,6);I(9F,AHX,Absy,5);I(9E,SHX,Absy,5);I(9C,SHY,Absx,5);I(9B,TAS,Absy,5);
+// Deterministic NMOS immediates; exclude magic-mask instructions.
+I(0B,ANC,Imm,2);I(2B,ANC,Imm,2);I(4B,ALR,Imm,2);I(6B,ARR,Imm,2);I(CB,AXS,Imm,2);
 I(1A,NOP,Imp,2);I(3A,NOP,Imp,2);I(5A,NOP,Imp,2);I(7A,NOP,Imp,2);I(DA,NOP,Imp,2);I(FA,NOP,Imp,2);
 I(80,NOP,Imm,2);I(82,NOP,Imm,2);I(89,NOP,Imm,2);I(C2,NOP,Imm,2);I(E2,NOP,Imm,2);
 I(04,NOP,Zp,3);I(44,NOP,Zp,3);I(64,NOP,Zp,3);
@@ -59,12 +62,12 @@ return t;}();return tbl;
 }
 constexpr uint8_t C=1,Z=2,Int=4,D=8,B=16,U=32,V=64,N=128;
 }
-void Cpu6502C::reset(uint16_t vector){pc=vector;a=x=y=0;sp=0xfd;status=U|Int;cycles=7;halted=false;illegalOpcode=0;irqLine=false;nmiPending=false;irqDefer=false;}
+void Cpu6502C::reset(uint16_t vector){pc=vector;a=x=y=0;sp=0xfd;status=U|Int;cycles=7;halted=false;illegalOpcode=0;irqLine=false;nmiPending=false;irqDefer=false;irqPollValid=irqSampled=false;irqSampledSources=0;}
 unsigned Cpu6502C::step(MemoryBus& bus){
     if(halted)return 0;
     bus.beginCpuInstruction();
-    auto rd=[&](uint16_t addr){return bus.read(addr);};
-    auto wr=[&](uint16_t addr,uint8_t val){bus.write(addr,val);};
+    auto rd=[&](uint16_t addr){return bus.cpuRead(addr);};
+    auto wr=[&](uint16_t addr,uint8_t val){bus.cpuWrite(addr,val);};
     auto fetch=[&](){return rd(pc++);};
     auto fetch16=[&](){uint8_t l=fetch(),h=fetch();return uint16_t(l)|(uint16_t(h)<<8);};
     auto push=[&](uint8_t v){wr(uint16_t(0x100|sp),v);--sp;};
@@ -72,30 +75,39 @@ unsigned Cpu6502C::step(MemoryBus& bus){
     auto flag=[&](uint8_t f){return (status&f)!=0;};
     auto set=[&](uint8_t f,bool v){if(v)status|=f;else status&=uint8_t(~f);};
     auto nz=[&](uint8_t val){set(Z,val==0);set(N,(val&128)!=0);};
-    auto interrupt=[&](uint16_t vector,bool brk){push(uint8_t(pc>>8));push(uint8_t(pc));push(uint8_t((status|U)&uint8_t(~B))|(brk?B:0));status|=Int;pc=uint16_t(rd(vector))|(uint16_t(rd(uint16_t(vector+1)))<<8);};
+    auto interrupt=[&](uint16_t vector,bool brk){
+        push(uint8_t(pc>>8));push(uint8_t(pc));
+        // NMOS NMI can redirect an IRQ/BRK during its first four cycles.
+        // Preserve BRK's original PC and B-bit stack semantics. The bus
+        // remembers the choice if DMA suspends either vector byte.
+        if(vector==0xfffe && bus.selectNmiVector())vector=0xfffa;
+        push(uint8_t((status|U)&uint8_t(~B))|(brk?B:0));status|=Int;
+        const uint8_t lo=rd(vector);const uint8_t hi=rd(uint16_t(vector+1));pc=uint16_t(lo)|(uint16_t(hi)<<8);
+    };
     if(nmiPending){
         // NMOS interrupt entry performs two discarded opcode reads before
         // pushing state. They are observable when PC targets memory-mapped IO.
         static_cast<void>(rd(pc));static_cast<void>(rd(pc));
-        nmiPending=false;irqDefer=false;interrupt(0xfffa,false);
-        const unsigned total=7+bus.consumeSlowCycles();cycles+=total;return total;
+        nmiPending=false;irqDefer=false;irqPollValid=true;irqSampled=false;irqSampledSources=0;interrupt(0xfffa,false);
+        const unsigned total=7+bus.consumeSlowCycles();cycles+=total;bus.finishCpuInstruction();return total;
     }
-    if(irqLine&&!flag(Int)&&!irqDefer){
+    if(irqRequested()){
+        irqPollValid=true;irqSampled=false;irqSampledSources=0;
         static_cast<void>(rd(pc));static_cast<void>(rd(pc));
         interrupt(0xfffe,false);
-        const unsigned total=7+bus.consumeSlowCycles();cycles+=total;return total;
+        const unsigned total=7+bus.consumeSlowCycles();cycles+=total;bus.finishCpuInstruction();return total;
     }
     irqDefer=false;
     const bool previousI=flag(Int);
     const uint16_t originalPc=pc;
-    const uint8_t opcode=fetch();
+    const uint8_t opcode=bus.cpuFetchOpcode(pc++);
     const Inst inst=instructions()[opcode];
-    if(inst.op==Op::BAD){pc=originalPc;halted=true;illegalOpcode=opcode;return 0;}
-    uint16_t address=0;bool cross=false;unsigned time=inst.clocks;
+    if(inst.op==Op::BAD){pc=originalPc;halted=true;illegalOpcode=opcode;bus.finishCpuInstruction();return 0;}
+    uint16_t address=0,indexBase=0;bool cross=false;unsigned time=inst.clocks;
     // An NMOS 6502 drives its *unfixed* address onto the bus for indexed
     // stores/RMWs and page-crossing reads. The data may be thrown away, but
     // hardware reads (such as RIOT INSTAT acknowledgement) are observable.
-    const bool store=(inst.op==Op::STA||inst.op==Op::STX||inst.op==Op::STY||inst.op==Op::SAX);
+    const bool store=(inst.op==Op::STA||inst.op==Op::STX||inst.op==Op::STY||inst.op==Op::SAX||inst.op==Op::AHX||inst.op==Op::SHX||inst.op==Op::SHY||inst.op==Op::TAS);
     const bool rmw=(inst.op==Op::ASL||inst.op==Op::LSR||inst.op==Op::ROL||inst.op==Op::ROR||
                     inst.op==Op::INC||inst.op==Op::DEC||inst.op==Op::SLO||inst.op==Op::RLA||
                     inst.op==Op::SRE||inst.op==Op::RRA||inst.op==Op::DCP||inst.op==Op::ISC);
@@ -103,7 +115,7 @@ unsigned Cpu6502C::step(MemoryBus& bus){
     const auto intermediate=[](uint16_t base,uint16_t finalAddr){
         return uint16_t((base&0xff00u)|(finalAddr&0xffu));
     };
-    auto read16zp=[&](uint8_t zp){return uint16_t(rd(zp)) | (uint16_t(rd(uint8_t(zp+1)))<<8);};
+    auto read16zp=[&](uint8_t zp){const uint8_t lo=rd(zp);const uint8_t hi=rd(uint8_t(zp+1));return uint16_t(lo)|(uint16_t(hi)<<8);};
     switch(inst.mode){
         case Mode::Imm:address=pc++;break;
         case Mode::Zp:address=fetch();break;
@@ -114,11 +126,11 @@ unsigned Cpu6502C::step(MemoryBus& bus){
             // *after* the stack dummy read and the two return-address writes.
             // Other absolute instructions read both operand bytes normally.
             address=inst.op==Op::JSR?fetch():fetch16();break;
-        case Mode::Absx:{uint16_t base=fetch16();address=uint16_t(base+x);cross=(base&0xff00)!=(address&0xff00);if(indexedAlwaysDummy||(inst.page&&cross))static_cast<void>(rd(intermediate(base,address)));break;}
-        case Mode::Absy:{uint16_t base=fetch16();address=uint16_t(base+y);cross=(base&0xff00)!=(address&0xff00);if(indexedAlwaysDummy||(inst.page&&cross))static_cast<void>(rd(intermediate(base,address)));break;}
-        case Mode::Ind:{uint16_t ptr=fetch16();address=uint16_t(rd(ptr))|(uint16_t(rd(uint16_t((ptr&0xff00)|uint8_t(ptr+1))))<<8);break;}
+        case Mode::Absx:{uint16_t base=indexBase=fetch16();address=uint16_t(base+x);cross=(base&0xff00)!=(address&0xff00);if(indexedAlwaysDummy||(inst.page&&cross))static_cast<void>(rd(intermediate(base,address)));break;}
+        case Mode::Absy:{uint16_t base=indexBase=fetch16();address=uint16_t(base+y);cross=(base&0xff00)!=(address&0xff00);if(indexedAlwaysDummy||(inst.page&&cross))static_cast<void>(rd(intermediate(base,address)));break;}
+        case Mode::Ind:{uint16_t ptr=fetch16();const uint8_t lo=rd(ptr);const uint8_t hi=rd(uint16_t((ptr&0xff00)|uint8_t(ptr+1)));address=uint16_t(lo)|(uint16_t(hi)<<8);break;}
         case Mode::Indx:{const uint8_t base=fetch();static_cast<void>(rd(base));address=read16zp(uint8_t(base+x));break;}
-        case Mode::Indy:{uint16_t base=read16zp(fetch());address=uint16_t(base+y);cross=(base&0xff00)!=(address&0xff00);if(indexedAlwaysDummy||(inst.page&&cross))static_cast<void>(rd(intermediate(base,address)));break;}
+        case Mode::Indy:{uint16_t base=indexBase=read16zp(fetch());address=uint16_t(base+y);cross=(base&0xff00)!=(address&0xff00);if(indexedAlwaysDummy||(inst.page&&cross))static_cast<void>(rd(intermediate(base,address)));break;}
         case Mode::Rel:{const int8_t offset=int8_t(fetch());address=uint16_t(pc+offset);break;}
         case Mode::Imp:case Mode::Acc:break;
     }
@@ -136,12 +148,16 @@ unsigned Cpu6502C::step(MemoryBus& bus){
         const uint8_t binary=uint8_t(result);
         set(V,((~(oldA^operand))&(oldA^binary)&0x80)!=0);
         if(flag(D)){
-            // NMOS decimal flag behavior: N/Z/V derive from the binary ALU.
+            // NMOS ADC N/V sample after low-digit correction, before high correction.
+            // Z and the SBC flags sample the binary result.
             nz(binary);
             if(!subtract){
                 unsigned low=(oldA&0x0f)+(rhs&0x0f)+(flag(C)?1:0);
                 unsigned high=(oldA>>4)+(rhs>>4);
                 if(low>9){low+=6;++high;}
+                const uint8_t intermediate=uint8_t((high<<4)|(low&15));
+                set(N,(intermediate&0x80)!=0);
+                set(V,((~(oldA^rhs))&(oldA^intermediate)&0x80)!=0);
                 if(high>9)high+=6;
                 set(C,high>15);a=uint8_t((high<<4)|(low&15));
             }else{
@@ -149,7 +165,7 @@ unsigned Cpu6502C::step(MemoryBus& bus){
                 int high=int(oldA>>4)-int(rhs>>4);
                 if(low<0){low-=6;--high;}
                 if(high<0)high-=6;
-                set(C,(result&0x100)!=0);a=uint8_t((high<<4)|(low&15));
+                set(C,(result&0x100)!=0);a=uint8_t(high*16+(low&15));
             }
         }else{a=binary;set(C,result>255);nz(a);}
     };
@@ -159,6 +175,7 @@ unsigned Cpu6502C::step(MemoryBus& bus){
         case Op::ROL:set(C,(val&128)!=0);r=uint8_t((val<<1)|(carry?1:0));break;
         case Op::ROR:set(C,(val&1)!=0);r=uint8_t((val>>1)|(carry?128:0));break;
         default:break;}nz(r);return r;};
+    bool earlyBranch=false;
     auto branch=[&](bool cond){
         if(!cond)return;
         // Taken NMOS branches perform an instruction-fetch bus read from
@@ -170,6 +187,7 @@ unsigned Cpu6502C::step(MemoryBus& bus){
             static_cast<void>(rd(uint16_t((pc&0xff00u)|(address&0xffu))));
             ++time;
         }
+        earlyBranch=((pc&0xff00u)==(address&0xff00u));
         pc=address;
     };
     switch(inst.op){
@@ -235,12 +253,37 @@ unsigned Cpu6502C::step(MemoryBus& bus){
             break;
         case Op::ANC:a&=rd(address);nz(a);set(C,(a&0x80u)!=0);break;
         case Op::ALR:a&=rd(address);set(C,(a&1u)!=0);a=uint8_t(a>>1);nz(a);break;
+        case Op::ARR:{
+            // NMOS AND+ROR/ADC hybrid. Decimal adjustment changes A and C
+            // after the rotate; N/Z/V retain the pre-adjustment values.
+            const uint8_t masked=uint8_t(a&rd(address));
+            a=uint8_t((masked>>1)|(flag(C)?0x80u:0u));
+            nz(a);set(V,((masked^a)&0x40u)!=0);
+            if(flag(D)){
+                const unsigned lo=masked&15u,hi=masked>>4;
+                if(lo+(lo&1u)>5u)a=uint8_t((a&0xf0u)|((a+6u)&15u));
+                const bool adjustHigh=hi+(hi&1u)>5u;
+                if(adjustHigh)a=uint8_t(a+0x60u);
+                set(C,adjustHigh);
+            }else set(C,(a&0x40u)!=0);
+            break;
+        }
         case Op::AXS:{const uint8_t operand=rd(address);
             const uint8_t lhs=uint8_t(a&x);const unsigned result=unsigned(lhs)-operand;
             x=uint8_t(result);set(C,lhs>=operand);nz(x);break;}
         case Op::LAX:a=x=rd(address);nz(a);break;
         case Op::LAS:a=x=sp=uint8_t(rd(address)&sp);nz(a);break;
         case Op::SAX:wr(address,uint8_t(a&x));break;
+        case Op::AHX:case Op::SHX:case Op::SHY:case Op::TAS:{
+            // High-byte mask uses the unindexed address. On a carry, the
+            // common NMOS behaviour drives the masked data on ADH as well.
+            // The indexed dummy read was already committed above.
+            uint8_t source=inst.op==Op::SHX?x:inst.op==Op::SHY?y:uint8_t(a&x);
+            if(inst.op==Op::TAS)sp=source;
+            const uint8_t value=uint8_t(source&uint8_t((indexBase>>8)+1u));
+            const uint16_t target=cross?uint16_t((uint16_t(value)<<8)|(address&255u)):address;
+            wr(target,value);break;
+        }
         case Op::SLO:case Op::RLA:case Op::SRE:case Op::RRA:{
             const uint8_t old=rd(address);
             wr(address,old); // NMOS 6502 dummy-write before modification
@@ -260,8 +303,17 @@ unsigned Cpu6502C::step(MemoryBus& bus){
         case Op::TXS:sp=x;break;case Op::TYA:a=y;nz(a);break;
         default:break;
     }
-    irqDefer=previousI&&!flag(Int);
-    time+=bus.consumeSlowCycles();cycles+=time;return time;
+    // RTI restores I before the interrupt poll; CLI and PLP do not.
+    irqDefer=previousI&&!flag(Int)&&(inst.op==Op::CLI||inst.op==Op::PLP);
+    // NMOS IRQ poll is on the penultimate CPU bus cycle (a taken
+    // same-page branch instead polls before the operand fetch). CLI,
+    // SEI and PLP update I after this poll; RTI restores it earlier.
+    const bool pollI=(inst.op==Op::CLI||inst.op==Op::SEI||inst.op==Op::PLP)?previousI:flag(Int);
+    irqPollValid=true;irqSampledSources=inst.op!=Op::BRK&&!pollI?bus.sampledIrqSources(earlyBranch):0;irqSampled=irqSampledSources!=0;
+    // A late edge during BRK/IRQ/NMI survives until the handler polls it.
+    // A normal instruction samples NMI at the same bus point as IRQ.
+    if(inst.op!=Op::BRK && bus.pollNmi(earlyBranch))nmiPending=true;
+    time+=bus.consumeSlowCycles();cycles+=time;bus.finishCpuInstruction();return time;
 }
 unsigned Cpu6502C::officialOpcodesImplemented(){
     // Preserve the public count of official SALLY instructions; unofficial

@@ -1,5 +1,6 @@
 #include "Hardware.hpp"
 #include "Pokey.hpp"
+#include "Ym2151.hpp"
 #include "MemoryBus.hpp"
 #include <algorithm>
 #include <cstdint>
@@ -12,8 +13,9 @@ void Maria::reset() {
 }
 void Maria::clearFrame(){framebuffer.fill(0xff000000u);}
 void Maria::startFrame() {
-    dllCursor=0;dllLatched=false; // DPP is read at start of screen, after VBLANK writes.
+    dllCursor=0;dllLatched=false;dmaStartedThisFrame=false; // DPP is read at start of screen, after VBLANK writes.
     currentList=0;zoneRemaining=-1;zoneFlags=0;dliPending=false;
+    newZone=false;zoneEntry=0;
     for(auto& line:lineRam)line.fill(0xff);
     scanlineTrace.fill(MariaScanlineRecord{});
     showBank=0;
@@ -38,40 +40,51 @@ uint32_t Maria::color(uint8_t code,bool grayscale){
 // words; CTRL read mode maps those words to color registers *when displayed*.
 // This separation is essential when an extended header changes write mode
 // partway through a line or CPU changes read mode between DMA and playback.
-void Maria::display(unsigned raster){
+void Maria::beginRaster(unsigned raster){
+    displayedPixels=0;
+    if(raster>=16u&&raster<=lastActiveRaster())showBank^=1;
+}
+void Maria::displayUntil(unsigned raster,unsigned mariaClocks,bool enabled){
     const unsigned first=firstDisplayRaster();
-    if(raster<first||raster>=first+unsigned(Height))return;
+    if(raster<first||raster>=first+unsigned(Height)||mariaClocks<=134u)return;
+    const unsigned end=std::min(unsigned(Width),mariaClocks-134u);
+    if(end<=displayedPixels)return;
     auto* dest=framebuffer.data()+size_t(raster-first)*Width;
+    if(!enabled){std::fill(dest+displayedPixels,dest+end,0xff000000u);displayedPixels=end;return;}
     const bool grayscale=(registers[0x1c]&0x80)!=0;
     const uint32_t background=color(registers[0],grayscale);
     const unsigned readMode=registers[0x1c]&3u;
     const Scanline& line=lineRam[showBank];
     unsigned occupied=0;
-    auto pixel=[&](unsigned position,unsigned registerIndex){
-        const bool colored=(registerIndex&3u)!=0;
-        dest[position]=colored?color(registers[registerIndex],grayscale):background;
-        occupied+=colored;
-    };
-    for(unsigned pos=0;pos<LineWords;++pos){
-        const uint8_t word=line[pos];
-        const unsigned out=pos*2u;
-        if(word==0xffu){dest[out]=dest[out+1]=background;continue;}
+    for(unsigned out=displayedPixels;out<end;++out){
+        const uint8_t word=line[out/2u];
+        if(word==0xffu){dest[out]=background;continue;}
         const unsigned palette=(word>>2)&7u;
-        if(readMode==0u||readMode==1u){ // 160A / 160B; 01 is reserved.
-            const unsigned reg=uint8_t((palette<<2)|(word&3u));
-            pixel(out,reg);pixel(out+1u,reg);
-        }else if(readMode==3u){ // 320A / 320C
-            pixel(out,(palette<<2)|((word&2u)?2u:0u));
-            pixel(out+1u,(palette<<2)|((word&1u)?2u:0u));
-        }else{ // 320B / 320D: palette 0 or 4, two swizzled color pairs.
-            const unsigned base=word&0x10u;
-            pixel(out,base|((word&0x08u)?2u:0u)|((word&0x02u)?1u:0u));
-            pixel(out+1u,base|((word&0x04u)?2u:0u)|(word&0x01u));
+        unsigned reg=0;
+        if(readMode<=1u)reg=(palette<<2)|(word&3u);
+        else if(readMode==3u)reg=(palette<<2)|((word&(out&1u?1u:2u))?2u:0u);
+        else { // Read mode 10: B4 selects palette, B1/B0 are color MSB,
+            // B3/B2 are color LSB. The old renderer inverted the two bits.
+            reg=(word&0x10u)|((word&(out&1u?1u:2u))?2u:0u)|((word&(out&1u?4u:8u))?1u:0u);
         }
+        const bool colored=(reg&3u)!=0;
+        dest[out]=colored?color(registers[reg],grayscale):background;
+        occupied+=colored;
     }
-    scanlineTrace[raster-first].occupiedPixels=uint16_t(occupied);
+    scanlineTrace[raster-first].occupiedPixels+=uint16_t(occupied);
+    displayedPixels=end;
 }
-unsigned Maria::dmaPrepare(const MemoryBus& bus,unsigned raster){
+void Maria::loadZone(const MemoryBus& bus){
+    zoneEntry=dllCursor;
+    zoneFlags=bus.dmaRead(dllCursor++);
+    const uint8_t hi=bus.dmaRead(dllCursor++),lo=bus.dmaRead(dllCursor++);
+    currentList=uint16_t((unsigned(hi)<<8)|lo);
+    zoneRemaining=int(zoneFlags&15);
+    newZone=true;
+    ++zoneLoads;
+    if(zoneFlags&0x80u){dliPending=true;++dliSignals;}
+}
+unsigned Maria::dmaPrepare(const MemoryBus& bus,unsigned raster,unsigned startDelayClocks){
     // Render next raster into the inactive bank. No CPU-visible MARIA RAM.
     Scanline& line=lineRam[showBank^1u];line.fill(0xff);
     MariaScanlineRecord empty{};
@@ -92,20 +105,19 @@ unsigned Maria::dmaPrepare(const MemoryBus& bus,unsigned raster){
     // one normal-speed SALLY CPU clock. Scanline budget still approximate.
     // Measured MARIA startup overhead: one additional 8-clock charge on
     // the first DMA scanline of the frame (not on subsequent DLL zones).
-    unsigned cost=16u+(raster==16u?8u:0u);
-    if(zoneRemaining<0){
-        pending.beganNewZone=true;
-        pending.dllEntryAddress=dllCursor;
-        zoneFlags=bus.read(dllCursor++);
-        const uint8_t hi=bus.read(dllCursor++),lo=bus.read(dllCursor++);
-        currentList=uint16_t((unsigned(hi)<<8)|lo);
-        zoneRemaining=int(zoneFlags&15);
-        ++zoneLoads;
-        // DLI timing at DLL entry is retained pending a non-regressing
-        // CPU/MARIA end-of-zone model; do not move this without PAL tests.
-        if((zoneFlags&0x80)!=0){dliPending=true;++dliSignals;}
-    }
-    if(zoneRemaining==0)cost=24u+(raster==16u?8u:0u);
+    // 454 master clocks per raster, with DMA starting at clock 28.
+    // The remaining 426 clocks are an upper bound, not a claim of an
+    // independently measured silicon DMA-kill phase. Never render bytes
+    // beyond the scheduler's available interval.
+    const unsigned dmaLimit=454u-28u-std::min(startDelayClocks,4u);
+    const unsigned firstDmaExtra=dmaStartedThisFrame?0u:8u;
+    dmaStartedThisFrame=true;
+    unsigned cost=16u+firstDmaExtra;
+    if(zoneRemaining<0)loadZone(bus);
+    pending.beganNewZone=newZone;
+    if(newZone)pending.dllEntryAddress=zoneEntry;
+    newZone=false;
+    if(zoneRemaining==0)cost=24u+firstDmaExtra;
     const unsigned zoneOffset=unsigned(zoneRemaining)&15u;
     pending.displayList=currentList;pending.zoneOffset=uint8_t(zoneOffset);
     pending.zoneFlags=zoneFlags;
@@ -137,15 +149,28 @@ unsigned Maria::dmaPrepare(const MemoryBus& bus,unsigned raster){
         }
         return 2; // Two 160-pixel words/byte, regardless of read mode.
     };
-    for(unsigned entry=0;entry<96 && cost<440;entry++){
+    for(unsigned entry=0;entry<96 && cost<dmaLimit;entry++){
         pending.stopReason=3;
-        const uint8_t low=bus.read(ptr++);
-        const uint8_t flags=bus.read(ptr++);
-        if(flags==0){pending.stopReason=1;break;}
+        // Header bytes are individual two-master-clock bus transactions.
+        // Preserve every fully completed read (including the shared bus
+        // latch) when the aggregate DMA deadline cuts a header short. Do
+        // not commit a partially fetched object's mode or graphics state.
+        // Startup/shutdown already includes the null-header overhead.
+        unsigned headerBytes=0;
+        auto fetchHeader=[&](uint8_t& value){
+            if(cost+2u*(headerBytes+1u)>dmaLimit){cost=dmaLimit;return false;}
+            value=bus.dmaRead(ptr++);++headerBytes;return true;
+        };
+        uint8_t low=0,flags=0,high=0,widthFlags=0,pos=0;
+        if(!fetchHeader(low)||!fetchHeader(flags))break;
+        // NULL headers ignore bits 7 and 5; bit 6 distinguishes extended headers.
+        if((flags&0x5fu)==0){pending.stopReason=1;break;}
         const bool extended=(flags&0x5f)==0x40;
-        const uint8_t high=bus.read(ptr++);
-        const uint8_t widthFlags=extended?bus.read(ptr++):flags;
-        const uint8_t pos=bus.read(ptr++);
+        const unsigned headerCost=extended?10u:8u;
+        if(!fetchHeader(high))break;
+        widthFlags=flags;
+        if(extended&&!fetchHeader(widthFlags))break;
+        if(!fetchHeader(pos))break;
         const bool indirect=extended&&(flags&0x20)!=0;
         if(extended)writeMode=(flags&0x80)!=0;
         const unsigned width=32u-(widthFlags&31u);
@@ -153,14 +178,12 @@ unsigned Maria::dmaPrepare(const MemoryBus& bus,unsigned raster){
         ++pending.headers;
         if(indirect)pending.mapBase=uint16_t((uint16_t(high)<<8)+low);
         unsigned x=pos;
-        const unsigned headerCost=extended?10u:8u;
-        if(cost+headerCost>440u){cost=440;break;}
         cost+=headerCost;
-        if(cost>=440)break;
+        if(cost>=dmaLimit)break;
         const uint16_t base=uint16_t((unsigned(high)+zoneOffset)<<8);
         const unsigned charsWide=(indirect&&(registers[0x1c]&0x10))?2u:1u;
         bool chargedHole=false;
-        for(unsigned i=0;i<width && cost<440;i++){
+        for(unsigned i=0;i<width && cost<dmaLimit;i++){
             // Direct graphics and indirect character-map reads both support
             // low-byte page crossing (the previous implementation wrapped).
             // In indirect mode the DL header points at a fixed character map.
@@ -169,11 +192,14 @@ unsigned Maria::dmaPrepare(const MemoryBus& bus,unsigned raster){
             // to both made every successive row read unrelated indices.
             const uint16_t mapPtr=uint16_t((uint16_t(high)<<8)+uint8_t(low)+i);
             const uint16_t graphicPtr=indirect?mapPtr:uint16_t(base+uint8_t(low)+i);
-            const uint8_t charIndex=indirect?bus.read(mapPtr):0;
+            if(indirect&&cost+3u>dmaLimit){cost=dmaLimit;break;}
+            const uint8_t charIndex=indirect?bus.dmaRead(mapPtr):0;
             if(indirect)++pending.mapBytes;
-            for(unsigned ch=0;ch<charsWide && cost<440;ch++){
+            for(unsigned ch=0;ch<charsWide && cost<dmaLimit;ch++){
                 const uint16_t graphicAddress=indirect?
-                    uint16_t((uint16_t(unsigned(registers[0x14])+zoneOffset)<<8)+uint8_t(charIndex+ch)):
+                    // The second byte is the next full bus address, not a
+                    // wrapped character index within the same page.
+                    uint16_t((unsigned(registers[0x14])+zoneOffset)*256u+unsigned(charIndex)+ch):
                     graphicPtr;
                 const bool hole=(graphicAddress>=0x8000u)&&
                     (((zoneFlags&0x40)!=0&&(graphicAddress&0x1000)!=0)||
@@ -183,74 +209,141 @@ unsigned Maria::dmaPrepare(const MemoryBus& bus,unsigned raster){
                     // Hole expansion takes a single fixed read penalty per object.
                     if(!chargedHole){
                         const unsigned holeCost=indirect?(charsWide==2?9u:6u):3u;
-                        if(cost+holeCost>440u){cost=440;break;}
+                        if(cost+holeCost>dmaLimit){cost=dmaLimit;break;}
                         cost+=holeCost;chargedHole=true;
                     }
                     // Holey DMA is all zero data; it still occupies screen space.
                     x+=emit(x,0,palette);
                     continue;
                 }
-                const unsigned fetchCost=indirect?(charsWide==2?(ch==0?5u:4u):6u):3u;
-                if(cost+fetchCost>440u){cost=440;break;}
+                // Model the map access (3 clocks) followed by each graphics
+                // access (3 clocks). Charge the map with the first byte in
+                // this aggregate scheduler; a five-clock remainder cannot
+                // finish the first double-wide fetch. Preserve the separate
+                // fixed hole penalty above; mixed-hole phases remain unmeasured.
+                const unsigned fetchCost=indirect?(ch==0?6u:3u):3u;
+                if(cost+fetchCost>dmaLimit){cost=dmaLimit;break;}
                 // Include sprites that return into view after the H counter
                 // wraps; off-screen fetches still consume MARIA DMA time.
                 if((x&255u)>=LineWords){++clippedGraphicsBytes;}
-                const uint8_t data=bus.read(graphicAddress);
+                const uint8_t data=bus.dmaRead(graphicAddress);
                 if(data)++pending.nonzeroGraphicsBytes;else ++pending.zeroGraphicsBytes;
                 if(indirect)++pending.characterBytes;else ++pending.directBytes;
                 // Cost of a double-wide indirect character is nine MARIA
-                // clocks for its two graphics bytes, not five per byte.
+                // clocks including its map access.
                 cost+=fetchCost;
                 x+=emit(x,data,palette);
             }
         }
     }
-    if(cost>=440)pending.stopReason=2;
+    if(cost>=dmaLimit)pending.stopReason=2;
     pending.displayListEnd=ptr;
     --zoneRemaining;
+    // DLL fetch is part of the preceding zone's shutdown (the extra
+    // eight clocks already budgeted above). Its DLI bit signals after
+    // that DMA, not during the first graphics fetch of the new zone.
+    // The latched entry cannot be modified by CPU writes between DMAs.
+    // Long shutdown still fetches the following DLL entry when the last
+    // active raster ends a zone. Its DLI may signal even though that next
+    // zone has no visible rows; omitting it strands frame-counter waits.
+    if(zoneRemaining<0)loadZone(bus);
     pending.dmaClocks=cost;
     if(raster>=first && raster-first<unsigned(Height))scanlineTrace[raster-first]=pending;
     dmaMariaCycles+=cost;
-    return std::min(113u,(cost+3u)/4u);
+    return (cost+3u)/4u;
 }
-unsigned Maria::renderScanline(const MemoryBus& bus,unsigned raster){
-    if(raster==15u){ // priming DMA just before the first visible line
-        return dmaPrepare(bus,16u);
+unsigned Maria::prepareRaster(const MemoryBus& bus,unsigned raster,unsigned startDelayClocks){
+    if(raster==15u){ // end-of-blank DLL latch; first object DMA is on raster 16.
+        if(!dmaEnabled())return 0;
+        dllCursor=uint16_t((unsigned(registers[0x0c])<<8)|registers[0x10]);
+        dllLatched=true;loadZone(bus);
+        // Hardware measurements establish an additional eight clocks per
+        // frame, not the exact placement. Model them on the DLL latch.
+        dmaStartedThisFrame=true;dmaMariaCycles+=8u;return 2u;
     }
     if(raster<16u||raster>lastActiveRaster())return 0;
-    showBank^=1;
-    display(raster);
     // During this scanline, MARIA fills the other bank for the next line.
-    if(raster<lastActiveRaster())return dmaPrepare(bus,raster+1u);
+    if(raster<lastActiveRaster())return dmaPrepare(bus,raster+1u,startDelayClocks);
     return 0;
 }
-void Tia::reset(){registers.fill(0);inputPins.fill(0);wsync=false;}
+void Tia::reset(){registers.fill(0);inputPins.fill(0);triggerLatchedLow.fill(false);paddleCharge.fill(0);wsync=false;}
+void Tia::setPaddles(unsigned port,bool connected,uint16_t first,uint16_t second){
+    if(port>=2)return;
+    if(paddleConnected[port]!=connected){paddleCharge[port*2]=paddleCharge[port*2+1]=0;}
+    paddleConnected[port]=connected;
+    paddlePosition[port*2]=first;paddlePosition[port*2+1]=second;
+}
+void Tia::tickPaddles(unsigned clocks){
+    if((registers[1]&0x80u)||(!paddleConnected[0]&&!paddleConnected[1]))return;
+    for(unsigned i=0;i<4;++i)if(paddleConnected[i/2]&&paddleCharge[i]<PaddleFull){
+        const uint64_t period=paddleClocks(paddlePosition[i]);
+        const uint64_t increment=(PaddleFull+period-1)/period;
+        paddleCharge[i]=std::min(PaddleFull,paddleCharge[i]+increment*clocks);
+    }
+}
+void Tia::setTriggerPin(unsigned player,uint8_t value){
+    inputPins[4u+player]=value;
+    if((registers[1]&0x40u)&&!(value&0x80u))triggerLatchedLow[player]=true;
+}
 uint8_t Tia::read(uint16_t a)const{
     const unsigned reg=a&31u;
+    if(reg>=8u && reg<=11u && paddleConnected[(reg-8u)/2])return paddlePin(reg-8u);
+    if(reg>=12u && reg<=13u && (registers[1]&0x40u))
+        return triggerLatchedLow[reg-12u]?0u:0x80u;
     return reg>=8u && reg<=13u ? inputPins[reg-8u] : registers[reg];
 }
-void Tia::write(uint16_t a,uint8_t v){registers[a&31]=v;if((a&31)==2)wsync=true;}
+void Tia::write(uint16_t a,uint8_t v){
+    const unsigned reg=a&63u;
+    if(reg>0x2cu)return; // unused write decode, not mirrors of $00-$1f
+    if(reg==0x2bu){for(unsigned i=0x20;i<=0x24;++i)registers[i]=0;} // HMCLR
+    if(reg==1u){
+        if(v&0x80u)paddleCharge.fill(0);
+        // VBLANK D6 enables the two independent active-low trigger latches.
+        // Rewriting D6=1 preserves a latched press; D6=0 clears both.
+        if(!(v&0x40u))triggerLatchedLow.fill(false);
+        else for(unsigned p=0;p<2;++p)
+            if(!(inputPins[4u+p]&0x80u))triggerLatchedLow[p]=true;
+    }
+    registers[reg]=v;if(reg==2u)wsync=true;
+}
 void Riot6532::reset(){
     registers.fill(0);ram.fill(0);timerTicks=0;timerValue=0;timerDivisor=timerPrescale=1;
-    timerAccumulator=0;timerUnderflow=false;timerIrqEnabled=false;
+    timerAccumulator=0;timerUnderflow=false;timerJustUnderflowed=false;timerIrqEnabled=false;
     pa7IrqEnabled=false;pa7PositiveEdge=false;pa7Flag=false;pa7Level=true;
-    portAInputs=portBInputs=portAOutput=portBOutput=0xff;
+    // RES clears both output latches and DDRs; external input pull-ups
+    // are independent of the latched output value.
+    portAInputs=portBInputs=0xff;portAOutput=portBOutput=0;
     portADirection=portBDirection=0;
 }
 void Riot6532::observePa7(){
     // The edge latch is driven by the effective PA7 pin level, including
-    // output DDR transitions. Edge detection is active even when IRQ is masked.
-    const uint8_t effective=uint8_t((portAOutput&portADirection)|(portAInputs&uint8_t(~portADirection)));
+    // output DDR transitions. Port A senses the actual pin: an external
+    // grounded switch can hold it low even with a high output latch.
+    // Edge detection is active even when IRQ is masked.
+    const uint8_t effective=uint8_t(portAInputs & (portAOutput | uint8_t(~portADirection)));
     const bool next=(effective&0x80u)!=0;
     if(next!=pa7Level && next==pa7PositiveEdge)pa7Flag=true;
     pa7Level=next;
 }
+// MARIA does not perform a CPU-qualified RIOT I/O transaction. Preserve
+// the current provisional bus value without acknowledging or arming IRQs.
+uint8_t Riot6532::peek(uint16_t a) const {
+    const uint8_t reg=a&0x1f;
+    switch(reg&7u){
+        case 0:return uint8_t(portAInputs & (portAOutput | uint8_t(~portADirection)));
+        case 1:return portADirection;
+        case 2:return uint8_t((portBOutput&portBDirection)|(portBInputs&~portBDirection));
+        case 3:return portBDirection;
+        default:break;
+    }
+    return (reg&1u)?uint8_t((timerUnderflow?0x80:0)|(pa7Flag?0x40:0)):timerValue;
+}
 uint8_t Riot6532::read(uint16_t a) {
     const uint8_t reg=a&0x1f;
-    if(reg==0)return uint8_t((portAOutput&portADirection)|(portAInputs&~portADirection));
-    if(reg==1)return portADirection;
-    if(reg==2)return uint8_t((portBOutput&portBDirection)|(portBInputs&~portBDirection));
-    if(reg==3)return portBDirection;
+    if((reg&7u)==0)return uint8_t(portAInputs & (portAOutput | uint8_t(~portADirection)));
+    if((reg&7u)==1)return portADirection;
+    if((reg&7u)==2)return uint8_t((portBOutput&portBDirection)|(portBInputs&~portBDirection));
+    if((reg&7u)==3)return portBDirection;
     // A4 and A1 are don't-care for timer reads; A3 selects timer IRQ
     // enable on an INTIM read. Reading the flags clears only the PA7 latch.
     if((reg&0x05u)==0x04u){
@@ -258,7 +351,7 @@ uint8_t Riot6532::read(uint16_t a) {
         // After underflow the 6532 counts at /1 until INTIM is read.
         // Reading INTIM acknowledges the flag and restores the divider
         // programmed by TIM1T/TIM8T/TIM64T/T1024T. Keep the edge IRQ separate.
-        if(timerUnderflow){
+        if(timerUnderflow&&!timerJustUnderflowed){
             timerUnderflow=false;
             timerDivisor=timerPrescale;
             timerAccumulator=0;
@@ -276,7 +369,8 @@ uint8_t Riot6532::read(uint16_t a) {
 void Riot6532::write(uint16_t a,uint8_t v){
     const uint8_t reg=a&0x1f;
     registers[a&0x7f]=v;
-    switch(reg){
+    // Port registers decode A2:A0; A3/A4 are ignored.
+    switch(reg&7u){
         case 0:portAOutput=v;observePa7();break;
         case 1:portADirection=v;observePa7();break;
         case 2:portBOutput=v;break;
@@ -291,16 +385,29 @@ void Riot6532::write(uint16_t a,uint8_t v){
     }
     if((reg&0x14u)==0x14u){
         static constexpr unsigned divs[4]={1,8,64,1024};
-        timerValue=v;timerDivisor=timerPrescale=uint16_t(divs[reg&3]);timerAccumulator=0;
-        timerUnderflow=false;timerIrqEnabled=(a&8)!=0;
+        // A simultaneous wrap has priority over the timer acknowledge.
+        // The new reload value and programmed divider still latch, but
+        // the timer remains in its forced /1 mode until acknowledged.
+        const bool coincidentWrap=timerJustUnderflowed;
+        timerValue=v;timerPrescale=uint16_t(divs[reg&3]);
+        timerDivisor=coincidentWrap?1u:timerPrescale;
+        // The first decrement is one phi2 after the write, not one full
+        // prescaler interval later. 52 at /8 expires at 52*8+1=417.
+        timerAccumulator=timerDivisor-1u;
+        timerUnderflow=coincidentWrap;timerIrqEnabled=(a&8)!=0;
     }
 }
 void Riot6532::tick(unsigned cpuCycles){
+    if(!cpuCycles)return;
     timerTicks+=cpuCycles;
+    timerJustUnderflowed=false;
     timerAccumulator+=cpuCycles;
     while(timerAccumulator>=timerDivisor){
         timerAccumulator-=timerDivisor;
-        if(timerValue==0){timerUnderflow=true;timerDivisor=1;}
+        if(timerValue==0){
+            timerUnderflow=true;timerDivisor=1;
+            timerJustUnderflowed=(timerAccumulator==0);
+        }
         --timerValue;
     }
 }
@@ -316,75 +423,80 @@ void Riot6532::setInputs(const ConsoleInputs& in){
     if(in.pressed[6])joy&=uint8_t(~0x01);
     portAInputs=joy;
     observePa7();
-    uint8_t switches=0xff;
+    uint8_t switches=uint8_t((portBInputs&0xc0u)|0x3fu);
     if(in.pressed[12])switches&=uint8_t(~0x02);
     if(in.pressed[13])switches&=uint8_t(~0x01);
     if(in.pressed[14])switches&=uint8_t(~0x08);
     portBInputs=switches;
 }
 void AudioPipeline::reset(){
-    clockFraction=0;tiaDivider=0;frequencyCounter={{1,1}};waveState={{0,0}};
-    poly9={{0x1ff,0x1ff}};poly5={{0x1f,0x1f}};poly4={{0x0f,0x0f}};
-    dividerPhase={{0,0}};readPos=writePos=count=0;
+    clockFraction=0;tiaDivider=0;tiaArea=0;pokeyArea=0;
+    for(auto& channel:tiaChannels)channel.reset();
+    fmResampler.reset();fmLastSample=0;covoxArea=0;readPos=writePos=count=0;
 }
-void AudioPipeline::advance(unsigned cpuClocks,const Tia& tia,Pokey* pokey,Pokey* extraPokey){
-    // 1.79 MHz / 57 is the conventional TIA ~31.4 kHz base audio clock.
-    // This is a deterministic mode-family model, not a transistor-level TIA.
-    // Crucially, AUDC 8 and 9 use distinct 9/5-bit polynomials, and
-    // AUDC 12/13 have an extra /3 before the pure-tone flip-flop.
+void AudioPipeline::advance(unsigned cpuClocks,const Tia& tia,Pokey* pokey,Pokey* extraPokey,Ym2151* ym,Pokey* expansionPokey,Ym2151* expansionYm,int covox){
+    // Existing 7800 base-clock domain: 57 slots per TIA audio tick.
+    // The digital counter feedback is modeled, not the physical audio phases.
+    const auto* fmClock=ym?ym:expansionYm;
     for(unsigned cycle=0;cycle<cpuClocks;++cycle){
+        // Integrate the actual held digital POKEY level over this interval,
+        // not a point sample after advancing its timers. Preserve the old
+        // nominal gain of 240 PCM units per volume step without truncating
+        // each chip's odd-valued signed output before summation.
+        const int pokeyLevel=240*((pokey?pokey->mixedAmplitude():0)+
+            (extraPokey?extraPokey->mixedAmplitude():0)+
+            (expansionPokey?expansionPokey->mixedAmplitude():0));
+        // High-pass latch output can change between master-clock edges.
+        // Use an exact half-clock interval without rounding either level.
+        const auto midpointDelta=[](const Pokey* p){return p&&p->hasMidpointEvent()?p->mixedAmplitude(true)-p->mixedAmplitude():0;};
+        const int pokeyMid=pokeyLevel+240*(midpointDelta(pokey)+midpointDelta(extraPokey)+midpointDelta(expansionPokey));
+        const int64_t fullPokeyArea=int64_t(pokeyLevel+pokeyMid)*sampleRate;
         if(pokey)pokey->tick(1);
         if(extraPokey)extraPokey->tick(1);
-        if(++tiaDivider==57){
-            tiaDivider=0;
-            for(unsigned ch=0;ch<2;ch++){
-                const uint8_t freq=tia.registers[0x17+ch]&31;
-                const uint8_t control=tia.registers[0x15+ch]&15;
-                if(--frequencyCounter[ch]!=0)continue;
-                frequencyCounter[ch]=uint16_t(freq+1);
-                // Polynomials and divider gates belong to the channel;
-                // the shift period and gating for compound modes remain
-                // an approximation until compared with measured TIA output.
-                const uint8_t fb4=uint8_t((poly4[ch]^(poly4[ch]>>1))&1);
-                poly4[ch]=uint8_t((poly4[ch]>>1)|(fb4<<3));
-                const uint8_t fb5=uint8_t((poly5[ch]^(poly5[ch]>>2))&1);
-                poly5[ch]=uint8_t((poly5[ch]>>1)|(fb5<<4));
-                const uint16_t fb9=uint16_t((poly9[ch]^(poly9[ch]>>4))&1);
-                poly9[ch]=uint16_t((poly9[ch]>>1)|(fb9<<8));
-                unsigned& phase=dividerPhase[ch];
-                ++phase;
-                switch(control){
-                    case 0: case 11: waveState[ch]=1;break;
-                    case 1: waveState[ch]=poly4[ch]&1;break;
-                    case 2: if(phase%15u==0)waveState[ch]=poly4[ch]&1;break;
-                    case 3: if(poly5[ch]&1)waveState[ch]=poly4[ch]&1;break;
-                    case 4: case 5: waveState[ch]^=1;break;
-                    case 6: if(phase%31u==0)waveState[ch]^=1;break;
-                    case 7: if(poly5[ch]&1)waveState[ch]^=1;break;
-                    case 8: waveState[ch]=uint8_t(poly9[ch]&1);break;
-                    case 9: waveState[ch]=poly5[ch]&1;break;
-                    case 10: if(phase%31u==0)waveState[ch]=poly5[ch]&1;break;
-                    case 12: case 13: if(phase%3u==0)waveState[ch]^=1;break;
-                    case 14: if(phase%93u==0)waveState[ch]^=1;break;
-                    case 15: if(phase%3u==0)waveState[ch]=poly5[ch]&1;break;
-                }
-            }
+        if(expansionPokey)expansionPokey->tick(1);
+        if(expansionYm)expansionYm->tick(2);
+        if(ym)ym->tick(2); // reference expansion model: two YM clocks per SALLY base slot
+        if(fmClock&&fmClock->samples()!=fmLastSample){
+            fmLastSample=fmClock->samples();
+            fmResampler.push((ym?ym->mono():0)+(expansionYm?expansionYm->mono():0));
         }
+        // A level is held over the current base-clock interval. A generator
+        // edge at its end affects the next interval, not the elapsed one.
+        int tiaLevel=0;
+        for(unsigned ch=0;ch<2;++ch)
+            tiaLevel+=int(tia.registers[0x19+ch]&15u)*(tiaChannels[ch].output()?480:-480);
         clockFraction+=sampleRate;
         if(clockFraction>=cpuClock){
             clockFraction-=cpuClock;
-            int amplitude=0;
-            for(unsigned ch=0;ch<2;ch++){
-                const unsigned volume=tia.registers[0x19+ch]&15;
-                const unsigned mode=tia.registers[0x15+ch]&15;
-                amplitude+=int(volume)*int((mode==0||mode==11)?1:waveState[ch]?1:-1);
-            }
-            if(pokey)amplitude+=pokey->mixedAmplitude()/2;
-            if(extraPokey)amplitude+=extraPokey->mixedAmplitude()/2;
-            const int16_t sample=muted?0:int16_t(std::clamp(amplitude*480,-32768,32767));
+            tiaArea+=int64_t(tiaLevel)*(int64_t(sampleRate)-clockFraction);
+            const int tiaPcm=int(tiaArea/cpuClock);
+            tiaArea=int64_t(tiaLevel)*clockFraction;
+            // Twice the common-denominator time allows a host boundary
+            // before, on or after the midpoint of this base-clock slot.
+            const int64_t elapsed=2*(int64_t(sampleRate)-int64_t(clockFraction));
+            const int64_t first=std::min<int64_t>(elapsed,sampleRate);
+            const int64_t part=int64_t(pokeyLevel)*first+int64_t(pokeyMid)*(elapsed-first);
+            pokeyArea+=part;
+            const int pokeyPcm=int(pokeyArea/(2*int64_t(cpuClock)));
+            pokeyArea=fullPokeyArea-part;
+            const int fm=fmClock?fmResampler.sample(unsigned(fmClock->clocks()&63u),clockFraction,sampleRate):0;
+            // Integrate the held DAC level over the exact host sample interval.
+            covoxArea+=int64_t(covox)*(int64_t(sampleRate)-clockFraction);
+            const int dac=int(covoxArea/cpuClock);
+            covoxArea=int64_t(covox)*clockFraction;
+            const int16_t sample=muted?0:int16_t(std::clamp(tiaPcm+pokeyPcm+fm+dac,-32768,32767));
             queue[writePos]=sample;writePos=(writePos+1)%QueueSize;
             if(count==QueueSize)readPos=(readPos+1)%QueueSize;
             else ++count;
+        }else {
+            covoxArea+=int64_t(covox)*sampleRate;
+            tiaArea+=int64_t(tiaLevel)*sampleRate;
+            pokeyArea+=fullPokeyArea;
+        }
+        if(++tiaDivider==57){
+            tiaDivider=0;
+            for(unsigned ch=0;ch<2;++ch)
+                tiaChannels[ch].tick(tia.registers[0x17+ch],tia.registers[0x15+ch]);
         }
     }
 }

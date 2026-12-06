@@ -1,6 +1,7 @@
 // CP11 stable NMOS 6502 unofficial opcodes and RMW side effects.
 // No original game ROM data in this suite.
 #include "cipher7800/core_api.h"
+#include "core/MemoryBus.hpp"
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -23,7 +24,30 @@ Result check(uint8_t opcode,uint8_t mem,uint8_t acc,uint8_t x,uint8_t carry){
     r.memory=cipher7800_debug_read(c,0x40);
     cipher7800_destroy(c);return r;
 }
+// NMOS store-high model: normal indexed writes and address corruption on
+// page carry. Check exact write destination, SP, flags, and bus clock count.
+static void masked_store(uint8_t opcode,bool cross){
+    using namespace cipher7800;
+    std::array<uint8_t,4096> ram{};Tia tia;Maria maria;Riot6532 riot;BiosStore bios;Cartridge cart;
+    MemoryBus bus{ram,tia,maria,riot,bios,cart};Cpu6502C cpu;
+    tia.reset();maria.reset();riot.reset();
+    std::vector<uint8_t> rom(32768,0xea);rom[0]=opcode;
+    const uint8_t lo=cross?0xff:0xfe;
+    rom[1]=opcode==0x93?0x40:lo;rom[2]=0x19;
+    std::string e;assert(cart.loadMemory(rom.data(),rom.size(),"masked store fixture",e));
+    bus.write(0x40,lo);bus.write(0x41,0x19);
+    bus.write(0x1800,0x77);bus.write(0x19ff,0x77);bus.write(0x1a00,0x77);
+    cpu.reset(0x8000);cpu.a=0x3c;cpu.x=opcode==0x9c?1:0x18;cpu.y=opcode==0x9c?0x18:1;
+    cpu.status=0x65;cpu.sp=0xfd;
+    unsigned elapsed=0;bus.setCpuClock([&](unsigned n){elapsed+=n;return n;});
+    assert(cpu.step(bus)==(opcode==0x93?6u:5u));bus.setCpuClock({});
+    assert(elapsed==(opcode==0x93?6u:5u));
+    assert(bus.read(cross?0x1800:0x19ff)==0x18);
+    assert(bus.read(cross?0x19ff:0x1800)==0x77&&bus.read(0x1a00)==0x77);
+    assert(cpu.sp==(opcode==0x9b?0x18:0xfd)&&cpu.status==0x65&&!cpu.halted);
+}
 int main(){
+    for(uint8_t op:{0x93,0x9f,0x9e,0x9c,0x9b}){masked_store(op,false);masked_store(op,true);}
     assert(cipher7800_official_opcode_count()==151);
     auto lax=check(0xa7,0x82,0,0,0);
     assert(lax.clocks==3 && lax.cpu.a==0x82 && lax.cpu.x==0x82 && (lax.cpu.status&0x80));

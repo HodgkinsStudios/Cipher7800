@@ -18,7 +18,12 @@ int main(){
     cipher7800_set_inputs(c,uint16_t((1u<<4)|(1u<<11)));
     assert((cipher7800_debug_read(c,0x08)&0x80u)==0);
     assert((cipher7800_debug_read(c,0x0b)&0x80u)==0);
+    // R6532 RES clears output latches. Merely setting the DDR enables
+    // two-button inputs without an explicit SWCHB=0 write.
     cipher7800_debug_write(c,0x283,0x14);
+    assert((cipher7800_debug_read(c,0x282)&0x14u)==0);
+    assert((cipher7800_debug_read(c,0x08)&0x80u)!=0);
+    assert((cipher7800_debug_read(c,0x0b)&0x80u)!=0);
     cipher7800_debug_write(c,0x282,0x00);
     assert((cipher7800_debug_read(c,0x08)&0x80u)!=0);
     assert((cipher7800_debug_read(c,0x0b)&0x80u)!=0);

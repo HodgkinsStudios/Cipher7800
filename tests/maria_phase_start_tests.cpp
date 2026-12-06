@@ -25,7 +25,7 @@ int main(){
     w(c,0x2800,0x55); // first displayed raster uses DLL offset 15
     // The ROM raises CTRL.DMA in raster 15 *after* its preceding WSYNC,
     // but before the seven-cycle head-start finishes. Raster-15 DMA must
-    // then prefetch line 16; a raster-first DMA scheduler loses that line.
+    // latch the DLL for raster 16 object fetch and raster 17 display; a raster-first DMA scheduler loses that line.
     cipher7800_step_frame(c);
     std::vector<uint32_t> fb(320u*240u);
     assert(cipher7800_copy_frame_argb(c,fb.data(),fb.size()));
@@ -37,5 +37,5 @@ int main(){
     assert(trace.dma_enabled && trace.headers==1);
     assert(fb[0]!=0xff000000u);
     cipher7800_destroy(c);
-    std::puts("PASS CP14 MARIA CPU head-start before raster-15 DMA");
+    std::puts("PASS CP14 MARIA CPU head-start before raster-15 DLL latch");
 }

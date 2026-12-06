@@ -4,7 +4,6 @@
 #include <iterator>
 #include <system_error>
 #include <chrono>
-#include <atomic>
 namespace fs=std::filesystem;
 namespace cipher7800 {
 namespace {
@@ -24,17 +23,45 @@ fs::path BiosStore::location() {
     const char* home=std::getenv("HOME");
     return fs::path(home && *home?home:".")/".local"/"share"/"HodgkinsStudios"/"Cipher7800"/"bios"/"atari7800_bios.rom";
 }
+namespace {
+fs::path regionalLocation(bool pal) {
+    return BiosStore::location().parent_path()/(pal?"atari7800_pal.rom":"atari7800_ntsc.rom");
+}
+void readStored(std::vector<uint8_t>& ntsc,std::vector<uint8_t>& pal) {
+    // Legacy installations remain usable without migration or rewriting.
+    ntsc.clear();pal.clear();std::string ignored;std::vector<uint8_t> tmp;
+    if(readBios(BiosStore::location(),tmp,ignored)) {
+        (tmp.size()==4096?ntsc:pal)=std::move(tmp);
+    }
+    // Explicit region slots, when valid, supersede the legacy file.
+    if(readBios(regionalLocation(false),tmp,ignored)&&tmp.size()==4096)ntsc=std::move(tmp);
+    if(readBios(regionalLocation(true),tmp,ignored)&&tmp.size()==16384)pal=std::move(tmp);
+}
+}
+const std::vector<uint8_t>& BiosStore::bytes() const {
+    if(!manual_.empty())return manual_;
+    const auto& matching=pal_?palBytes_:ntsc_;
+    // Preserve single-file compatibility, including intentional mismatched
+    // region experiments, when no matching persistent image is installed.
+    return matching.empty()?(pal_?ntsc_:palBytes_):matching;
+}
 bool BiosStore::loadExisting(std::string& error) {
-    const auto target=location();
-    if(!fs::exists(target)) {bytes_.clear();error="No stored BIOS yet.";return false;}
-    std::vector<uint8_t> tmp;
-    if(!readBios(target,tmp,error)) {bytes_.clear();return false;}
-    bytes_=std::move(tmp);return true;
+    readStored(ntsc_,palBytes_);manual_.clear();
+    if(!available()){error="No valid stored BIOS (expected 4 KiB or 16 KiB).";return false;}
+    error.clear();return true;
 }
 bool BiosStore::import(const fs::path& input,std::string& error) {
     std::vector<uint8_t> tmp;
     if(!readBios(input,tmp,error)) return false;
-    const auto dst=location();
+    // Keep the historic path for the first image (and same-region
+    // replacements). Store a different region separately instead of
+    // overwriting a working installation. Never copy firmware between slots.
+    const bool pal=tmp.size()==16384;
+    const auto legacy=location(),slot=regionalLocation(pal);
+    std::vector<uint8_t> existing,regional;std::string ignored;
+    const bool haveLegacy=readBios(legacy,existing,ignored);
+    const bool haveSlot=readBios(slot,regional,ignored)&&regional.size()==tmp.size();
+    const auto dst=haveSlot||(haveLegacy&&existing.size()!=tmp.size())?slot:legacy;
     std::error_code ec;
     fs::create_directories(dst.parent_path(),ec);
     if(ec){error="Cannot create persistent BIOS directory: "+ec.message();return false;}
@@ -49,13 +76,13 @@ bool BiosStore::import(const fs::path& input,std::string& error) {
     fs::permissions(stage,fs::perms::owner_read|fs::perms::owner_write,fs::perm_options::replace,ec);
     fs::rename(stage,dst,ec);
     if(ec){fs::remove(stage);error="Cannot place BIOS in data directory: "+ec.message();return false;}
-    bytes_=std::move(tmp);error.clear();return true;
+    readStored(ntsc_,palBytes_);manual_.clear();error.clear();return true;
 }
 }
 
 namespace cipher7800 {
 bool BiosStore::loadMemory(const uint8_t* data,std::size_t size,std::string& error){
     if(!data||(size!=4096&&size!=16384)){error="Invalid BIOS buffer (expected 4/16 KiB)";return false;}
-    bytes_.assign(data,data+size);error.clear();return true;
+    manual_.assign(data,data+size);error.clear();return true;
 }
 }

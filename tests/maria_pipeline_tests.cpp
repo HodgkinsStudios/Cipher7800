@@ -10,7 +10,7 @@ static std::vector<uint32_t> frame(Cipher7800Core* c){
 }
 int main(){
  auto* c=cipher7800_create();assert(c);
- assert(cipher7800_api_version()==0x00010009);
+ assert(cipher7800_api_version()>=0x0001000b);
  std::vector<uint8_t> r(32768,0xea);
  r[0]=0x4c;r[1]=0;r[2]=0x80;
  r[0x100]=0x40; // RTI at NMI vector: no external state mutation

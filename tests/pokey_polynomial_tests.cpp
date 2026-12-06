@@ -44,7 +44,7 @@ int main(){
     Pokey fastChannel;fastChannel.reset();
     fastChannel.write(8,0x40);fastChannel.write(0,0);
     fastChannel.write(1,0xaf);fastChannel.write(9,0);
-    fastChannel.tick(1);
+    fastChannel.tick(4); // delayed STIMER reload
     const int first=fastChannel.mixedAmplitude();
     fastChannel.tick(3);
     assert(fastChannel.mixedAmplitude()==first);
@@ -53,7 +53,7 @@ int main(){
     Pokey joined;joined.reset();
     joined.write(8,0x50);joined.write(0,0);joined.write(2,0);
     joined.write(3,0xaf);joined.write(9,0);
-    joined.tick(1);
+    joined.tick(4); // delayed STIMER reload
     const int joinedFirst=joined.mixedAmplitude();
     joined.tick(6);assert(joined.mixedAmplitude()==joinedFirst);
     joined.tick(1);assert(joined.mixedAmplitude()!=joinedFirst);

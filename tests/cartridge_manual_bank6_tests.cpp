@@ -10,7 +10,7 @@ int main(){
     assert(cipher7800_fixed_bank6_override(nullptr)==0);
     cipher7800_set_fixed_bank6_override(nullptr,1);
     auto*c=cipher7800_create();assert(c);
-    assert(cipher7800_api_version()==0x00010009u);
+    assert(cipher7800_api_version()>=0x0001000bu);
     assert(cipher7800_fixed_bank6_override(c)==0);
     std::vector<uint8_t> data(128+8u*16384u,0xEA);
     std::fill(data.begin(),data.begin()+128u,0);
@@ -29,7 +29,10 @@ int main(){
     put(6,6,0x4c);put(6,7,0x06);put(6,8,0x40);
     assert(cipher7800_load_rom_bytes(c,data.data(),data.size(),"synthetic-8-bank-sg"));
     assert(cipher7800_mapper_supported(c));
-    assert(cipher7800_debug_read(c,0x4002)==0xff); // Correct default open bus.
+    assert(cipher7800_bank6_policy(c)==2);
+    assert(cipher7800_debug_read(c,0x4002)==0xa9); // Legacy auto default.
+    cipher7800_set_bank6_policy(c,0);
+    assert(cipher7800_debug_read(c,0x4002)==0xff); // Strict header-only open bus.
     assert(cipher7800_debug_read(c,0xc000)==0xea);
     cipher7800_set_fixed_bank6_override(c,1);
     assert(cipher7800_fixed_bank6_override(c)==1);
@@ -52,6 +55,15 @@ int main(){
     data[54]=0x12;
     assert(cipher7800_load_rom_bytes(c,data.data(),data.size(),"explicit-exfix"));
     assert(cipher7800_debug_read(c,0x4002)==0xa9);
+    // Explicit modern metadata must not be guessed in automatic mode.
+    data[0]=4; data[64]=1; data[65]=0; data[54]=2;
+    cipher7800_set_bank6_policy(c,2);
+    assert(cipher7800_load_rom_bytes(c,data.data(),data.size(),"modern-explicit"));
+    assert(cipher7800_debug_read(c,0x4002)==0xff);
+    data[65]=5;
+    assert(cipher7800_load_rom_bytes(c,data.data(),data.size(),"modern-exfix"));
+    assert(cipher7800_debug_read(c,0x4002)==0xa9);
+    cipher7800_set_bank6_policy(c,99);assert(cipher7800_bank6_policy(c)==2);
     cipher7800_destroy(c);
-    std::puts("PASS CP16 generic bank6 override: default opt-out, synthetic boot, reset, reload and EXFIX header");
+    std::puts("PASS CP16 generic bank6 override: legacy auto and strict mode, synthetic boot, reset, reload and EXFIX header");
 }

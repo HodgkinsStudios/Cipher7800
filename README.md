@@ -5,31 +5,31 @@
 <h1 align="center">Cipher7800</h1>
 <p align="center">
   <strong>An experimental Atari 7800 emulator for Linux</strong><br>
-  C++17 · Portable shared core · Native X11 frontend · HodgkinsStudios
+  C++17 · Portable shared core · SDL2 desktop frontend · HodgkinsStudios
 </p>
 
 <p align="center">
-  <strong>v0.1 — experimental source preview</strong> · Ubuntu/Linux · Core C ABI v1.9
+  <strong>v0.2 — experimental source preview</strong> · Ubuntu/Linux · Core C ABI v1.16
 </p>
 
 ---
 
-**Cipher7800** is an in-development Atari 7800 emulator by **HodgkinsStudios**. Its emulation engine is built as a standalone C++17 shared library (`libCipher7800Core.so.1`) with a lightweight native X11 application. This repository includes the emulator, developer diagnostics, automated synthetic regression tests, and Code::Blocks workspace files.
+**Cipher7800** is an in-development Atari 7800 emulator by **HodgkinsStudios**. Its emulation engine is built as a standalone C++17 shared library (`libCipher7800Core.so.1`) with a CipherSMS-style SDL2 desktop application (and optional legacy X11 fallback). This repository includes the emulator, developer diagnostics, automated synthetic regression tests, and Code::Blocks workspace files.
 
 > [!IMPORTANT]
-> **Experimental release.** Cipher7800 is not cycle accurate and broad gameplay compatibility has **not** been established. Passing local regression tests confirms only the behavior those tests exercise. **No commercial games are currently certified as fully playable.** See the [system completeness and accuracy audit](docs/SYSTEM_COMPLETENESS_ACCURACY_AUDIT.md) before drawing conclusions about compatibility.
+> **Experimental release.** Cipher7800 is not cycle accurate and broad gameplay compatibility has **not** been established. Passing local regression tests confirms only the behavior those tests exercise. **No commercial games are certified as fully playable. The release-specific initial startup assessment is complete; 3,348/3,348 configurations recorded.** See the [system completeness and accuracy audit](docs/SYSTEM_COMPLETENESS_ACCURACY_AUDIT.md) before drawing conclusions about compatibility.
 
 ## Features at a glance
 
 | Area | Current support |
 | --- | --- |
 | ROM files | Direct `.a78`, `.bin`, `.rom`; `.zip` containing a supported ROM (Store or Deflate) |
-| Hardware emulation | SALLY 6502C, MARIA, RIOT, selected TIA features and cartridge POKEY audio — **partial implementations** |
-| Cartridges | Selected linear, SuperGame, Activision/Absolute and supported POKEY board variants; unsupported boards are not silently accepted |
-| Controls | Configurable keyboard; optional SDL2 gamepad detection and input mapping |
-| Frontend | Native Linux/X11 UI, file picker, BIOS handling, reset, audio, input configuration |
-| Developer interface | Separate shared core, stable major-version C ABI (v1.9, 41 public exports) |
-| Verification | 48 synthetic regression suites, original GUI smoke, ZIP-loading GUI smoke and ABI export check |
+| Hardware emulation | SALLY 6502C, MARIA, RIOT, selected TIA features, cartridge POKEY audio, YM2151 FM (vendored ymfm OPM), and COVOX DAC — **partial implementations** |
+| Cartridges | Selected linear, SuperGame, Activision/Absolute and supported POKEY board variants; original 512 KiB SOUPER memory mapping (partial: no BupChip audio or flash); direct YM2151 and COVOX cartridge mapping; separately selectable XBoard and later XM (partial reference models); optional High Score Cartridge ROM and battery SRAM; unsupported boards are not silently accepted |
+| Controls | Configurable keyboard; optional SDL2 gamepad detection and input mapping; both difficulty switches; optional mouse light gun and dual mouse paddles (approximate optical/RC models) |
+| Frontend | SDL2 nine-menu desktop, GTK3 chooser, input remapping, fullscreen, capture, replay states, rewind, input movies, bounded RAM cheats; legacy X11 fallback |
+| Developer interface | Separate shared core, stable major-version C ABI (v1.16, 62 public exports) |
+| Verification | 99 automated regression suites, three legacy GUI checks, SDL desktop smoke test and ABI export check; optional GTK integration test |
 
 Some features are approximate or unverified on physical hardware. ZIP loading means the archive is decoded and passed to the core; it **does not** guarantee that the included game is supported.
 
@@ -41,10 +41,10 @@ The currently supplied frontend targets **Linux with X11 or XWayland**. Native W
 
 ```bash
 sudo apt update
-sudo apt install build-essential libx11-dev libminizip-dev zlib1g-dev
+sudo apt install build-essential libx11-dev libminizip-dev zlib1g-dev libsdl2-2.0-0 libgtk-3-0t64
 ```
 
-For graphical file browsing, install `zenity` or `kdialog`. Install `libsdl2-2.0-0` for optional gamepad support. These are runtime conveniences; Code::Blocks is optional.
+SDL2 is required for the new desktop; GTK3 provides its native chooser (`libgtk-3-0` on older Ubuntu versions). The optional legacy X11 frontend uses `zenity` or `kdialog`. Code::Blocks is optional.
 
 **2. Build only the emulator:**
 
@@ -60,7 +60,11 @@ For graphical file browsing, install `zenity` or `kdialog`. Install `libsdl2-2.0
 
 The emulator-only build produces `bin/Cipher7800` and the versioned shared library under `lib/`. No test executables or diagnostic programs are built. Use the File menu to load your own legally obtained ROM file or ZIP archive; a user-supplied BIOS may be selected separately. **No games or BIOS files are distributed with this repository.**
 
-See the [detailed installation and usage guide](docs/BUILD_AND_USAGE.md) for supported controls, dependencies, file selection, ZIP behavior and Code::Blocks use.
+You may import both a user-owned 4 KiB NTSC BIOS and 16 KiB PAL BIOS using **File → Load Atari 7800 BIOS**. Persistent imports are retained separately and the matching firmware is selected on reset according to the cartridge header or forced console timing. A single installed image is retained as the legacy fallback. Raw memory BIOS loads through the core API explicitly override automatic selection until a file import or saved-BIOS reload. Region inference for persistent BIOS files is size-based, not cryptographic validation.
+
+The original 16 KiB PAL firmware can also boot its built-in Asteroids game without a cartridge. Start the emulator without loading a cartridge, enable BIOS, and select PAL timing (Auto also selects PAL when only PAL firmware is installed). If both BIOS images are installed, the cartridge-free Auto default is NTSC; choose PAL explicitly. No Asteroids ROM extraction or synthetic cartridge is used. Restart the application to return to an empty cartridge slot.
+
+See the [desktop user guide](docs/DESKTOP_USER_GUIDE.md) and [detailed installation and usage guide](docs/BUILD_AND_USAGE.md) for supported controls, dependencies, file selection, ZIP behavior and Code::Blocks use.
 
 ## Building and testing for development
 
@@ -68,7 +72,7 @@ See the [detailed installation and usage guide](docs/BUILD_AND_USAGE.md) for sup
 ./build.sh
 ```
 
-The developer script starts from a clean build, compiles the emulator plus optional diagnostic programs, runs the **48 included regression suites**, validates the **41 exported core symbols**, and attempts both GUI smoke tests when the necessary Xvfb tools are present.
+The developer script starts from a clean build, compiles the emulator plus optional diagnostic programs, runs the **99 included regression suites**, validates the **62 exported core symbols**, and attempts all three legacy GUI smoke tests and the SDL desktop smoke test when the necessary Xvfb tools are present.
 
 For individual tasks:
 
@@ -78,10 +82,12 @@ make test                 # automated regression suites
 make check-abi            # inspect ABI exports and shared-library dependencies
 make gui-smoke            # needs xvfb-run
 make gui-zip-smoke        # needs xvfb-run and Python 3
+make gui-hsc-smoke        # needs xvfb-run and Python 3
+make gui-desktop-smoke    # SDL2 runtime, Xvfb and Python 3
 make clean                # remove generated binaries and objects
 ```
 
-**Local release-preparation verification:** 48/48 synthetic tests passed, both GUI smoke tests passed, and the core ABI remained v1.9 with 41 exports. These are not substitutes for measurements against original hardware. The GitHub CI workflow runs the Linux build/tests on pushes and pull requests; no CI pass is claimed until GitHub executes it.
+**Local release-preparation verification:** see the [release checklist](docs/RELEASE_READINESS_CHECKLIST.md) for the clean-build results. Tests are not substitutes for measurements against original hardware.
 
 ## Project structure
 
@@ -91,7 +97,7 @@ Cipher7800/
 ├── docs/                   Build instructions, API guide, accuracy audit, release notes
 ├── include/cipher7800/     Public C ABI header
 ├── src/core/               Portable C++17 emulator core and ZIP cartridge loader
-├── src/frontend/           Linux/X11 application, input, audio and gamepads
+├── src/frontend/           SDL2 desktop and legacy X11 application, input, audio and gamepads
 ├── tests/                  Synthetic regression and GUI smoke test sources
 ├── tools/                  Diagnostic source and smoke-test helpers
 ├── Makefile                Build targets
@@ -104,19 +110,34 @@ Build output is confined to ignored `build/`, `bin/` and `lib/` folders.
 
 ## Accuracy and compatibility
 
-The most important known limitations are **MARIA DLI/NMI delivery**, **SALLY/MARIA DMA and CPU bus timing**, **incomplete cartridge/expansion board coverage**, and **approximate TIA/POKEY sound**. Robotron: 2084 has historically shown sparse/incomplete graphics. PAL/NTSC fidelity, unusual input devices, actual controller hot-plug behavior and broad gameplay validation remain incomplete.
+The most important known limitations are **MARIA DLI/NMI delivery**, **SALLY/MARIA DMA and CPU bus timing**, **incomplete cartridge/expansion board coverage**, and **uncalibrated TIA/POKEY analog sound and remaining digital timing gaps**. Robotron: 2084 has historically shown sparse/incomplete graphics. PAL/NTSC fidelity, unusual input devices, actual controller hot-plug behavior and broad gameplay validation remain incomplete.
 
-**Do not treat 48/48 synthetic test results as a universal emulator accuracy score.** A ROM successfully loading—or advancing many frames—does not establish correct gameplay.
+**Do not treat regression results as a universal emulator accuracy score.** A ROM successfully loading—or advancing many frames—does not establish correct gameplay.
+
+The [ROM compatibility assessment](docs/ROM_COMPATIBILITY.md) lists exact ROM SHA-256 hashes and separate BIOS/bypass startup verdicts; its [CSV inventory](docs/ROM_COMPATIBILITY.csv) contains exact filenames, hashes, frame counts and verdict notes. All 1,674 ROM files were tested in both boot modes.
+
+| Startup result | BIOS | Bypass |
+| --- | ---: | ---: |
+| PASS | 1,341 | 1,457 |
+| FAIL | 69 | 1 |
+| UNVERIFIED | 261 | 213 |
+| BAD DUMP | 2 | 2 |
+| UNSUPPORTED | 1 | 1 |
+| **Total tested** | **1,674** | **1,674** |
+
+Confirmed startup: 1,341/1,674 with BIOS (80.11%) and 1,457/1,674 without BIOS (87.04%). The initial sweep used a maximum of 600 emulated frames with idle input; unresolved cases are not counted as passes. Startup only, not full gameplay certification.
 
 Read the [full engineering audit](docs/SYSTEM_COMPLETENESS_ACCURACY_AUDIT.md) for subsystem-by-subsystem implementation status, evidence, limitations and priorities.
 
 ## Documentation
 
 - [Build & usage](docs/BUILD_AND_USAGE.md) — supported Linux setup, controls, ROM formats and both build workflows.
-- [Core API](docs/CORE_API.md) — C ABI v1.9 integration and diagnostics.
+- [Desktop user guide](docs/DESKTOP_USER_GUIDE.md) — menus, controls, replay and capture features.
+- [Core API](docs/CORE_API.md) — C ABI v1.16 integration and diagnostics.
+- [ROM compatibility assessment](docs/ROM_COMPATIBILITY.md) — release-specific startup results, exact hashes and separate boot modes.
 - [System completeness & accuracy audit](docs/SYSTEM_COMPLETENESS_ACCURACY_AUDIT.md) — evidence-based hardware status and known defects.
 - [Development history](docs/DEVELOPMENT_HISTORY.md) — major engineering milestones.
-- [v0.1 release notes](docs/RELEASE_NOTES_v0.1.md) and [release checklist](docs/RELEASE_READINESS_CHECKLIST.md).
+- [v0.2 release notes](docs/RELEASE_NOTES_v0.2.md) and [release checklist](docs/RELEASE_READINESS_CHECKLIST.md).
 - [Contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), [changelog](CHANGELOG.md), and [licensing status](docs/LICENSING.md).
 
 ## Project status and rights

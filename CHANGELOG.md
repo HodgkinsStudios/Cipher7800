@@ -1,27 +1,29 @@
 # Changelog
 
-Notable Cipher7800 changes are collected here. This document reports work completed in the source tree; it is **not** an assertion that a GitHub release or tag already exists.
+Notable Cipher7800 changes are collected here. The v0.2 entry describes a local release candidate, not a published tag.
 
-## [0.1.0] — Release candidate (not yet published)
+## v0.2 — experimental source preview (prepared locally)
 
-### Included
-- Linux/X11 frontend with native file picking, keyboard mappings, optional SDL2 gamepad support, audio and BIOS controls.
-- Separate C++17 `libCipher7800Core.so.1` library and C ABI v1.9 with 41 public exports.
-- ROM support for `.a78`, `.bin`, `.rom` and Store/Deflate `.zip` containers; bounds checks and archive-entry CRC validation.
-- Selected SALLY, MARIA, RIOT, TIA, POKEY and cartridge-board behaviors, with known accuracy limitations.
-- Source for 48 synthetic regression suites, two GUI smoke tests, diagnostic tools and Code::Blocks projects.
-- Independent developer and emulator-only build scripts.
-- Professional README, emblem assets, release notes, API documentation, completeness audit and GitHub CI/template files.
+### Desktop
 
-### Known limitations
-- CPU/MARIA cycle arbitration and DLI/NMI timing are incomplete.
-- Graphics, PAL/NTSC behavior and audio are not hardware-accurate.
-- Game compatibility is unverified; **zero games certified fully playable**.
-- Only Linux/X11 and XWayland currently have a maintained frontend build.
+- New CipherSMS-style SDL2 desktop with GTK3 file chooser, input remapping and gamepad selection, aspect-preserving and stretched fullscreen, and emulation speed controls.
+- Add screenshots, AVI recording with PCM audio, replay-based save slots, keyboard rewind, input movies and native RAM cheats. Keep replay and audio menus compact.
+- Retain the original X11 application as an optional fallback.
 
-### Verification
-- Local synthetic regression suites: **48/48 passing**.
-- Local GUI smoke and ZIP GUI smoke: passing.
-- ABI export check: **41 public `cipher7800_` exports**.
+### Emulation
 
-See [the full audit](docs/SYSTEM_COMPLETENESS_ACCURACY_AUDIT.md). For implementation chronology, see [development history](docs/DEVELOPMENT_HISTORY.md).
+- Expand SALLY NMOS instruction, interrupt and bus-access handling and MARIA raster, line RAM, display-list DMA and boundary behavior.
+- Improve RIOT timer, port readback and edge interrupts, TIA digital audio and controller input, and POKEY timers, noise phase, high-pass timing, PCM integration and serial logic.
+- Support persistent region-specific NTSC/PAL BIOS selection and cartridge-free PAL BIOS execution while preserving native firmware authentication.
+- Extend cartridge mapping, including bankset and partial original SOUPER, partial XBoard/XM, High Score Cartridge, YM2151 FM and COVOX DAC.
+- Add regression coverage for mapper geometry and incomplete dumps, light gun and paddles, regional firmware, and CPU/DMA/audio boundary cases.
+
+### Development
+
+- Preserve C++17 shared-core architecture, C ABI major 1 (now v1.16, 62 exports), Code::Blocks projects and both build workflows.
+- Consolidate documentation and remove private historical reports and generated output from the release tree. Add the completed v0.2 ROM startup assessment: 1,674 files and 3,348 boot configurations, including exact SHA-256 hashes and separate BIOS/bypass outcomes.
+
+## v0.1 — experimental source preview
+
+- Initial Linux/X11 application, independent C++17 emulation core, ROM and ZIP loading, optional BIOS and SDL2 controllers, and selected hardware and cartridge implementations.
+- Initial synthetic regression and GUI smoke coverage, C ABI v1.9, and developer diagnostics.

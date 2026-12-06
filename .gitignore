@@ -43,5 +43,8 @@ __pycache__/
 *.wav
 *.WAV
 *.png.bak
-# Checkpoint metadata is distributed separately, not a public repository artifact
-.checkpoint-private/
+
+# Local emulator captures and generated data
+*.avi
+*.rpl
+*.tas

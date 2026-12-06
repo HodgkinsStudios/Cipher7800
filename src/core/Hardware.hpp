@@ -1,4 +1,6 @@
 #pragma once
+#include "FmResampler.hpp"
+#include "TiaAudioChannel.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -6,6 +8,7 @@
 
 namespace cipher7800 {
 class Pokey;
+class Ym2151;
 
 // The hardware units are deliberately stateful interfaces, NOT accuracy claims.
 class MemoryBus;
@@ -16,7 +19,10 @@ struct Cpu6502C {
     bool halted = false;
     uint8_t illegalOpcode = 0;
     bool irqLine = false, nmiPending = false;
-    bool irqDefer = false; // NMOS I-flag transition: poll uses previous instruction state.
+    bool irqDefer = false; // NMOS I-flag transition, retained for diagnostics.
+    bool irqPollValid=false, irqSampled=false;
+    uint8_t irqSampledSources=0; // source at the actual poll, for diagnostics
+    bool irqRequested()const{return irqPollValid?irqSampled:(irqLine&&!(status&4u)&&!irqDefer);}
     void reset(uint16_t resetVector);
     unsigned step(MemoryBus& bus);
     static unsigned officialOpcodesImplemented();
@@ -41,16 +47,18 @@ struct Maria {
     static constexpr unsigned LineWords = 160;
     static constexpr int Height = 240; // current frontend backing surface
     std::array<uint32_t, Width * Height> framebuffer{};
-    bool pal = false; // PAL DMA through raster 308; stable 240-row safe-area viewport.
-    unsigned firstDisplayRaster() const {return pal?41u:16u;}
+    bool pal = false; // PAL blanking starts at raster 308; stable 240-row safe-area viewport.
+    unsigned firstDisplayRaster() const {return pal?42u:17u;}
     unsigned lastActiveRaster() const {return pal?308u:258u;}
     std::array<uint8_t, 0x20> registers{};
     void reset();
     void clearFrame();
     void startFrame();
-    // At scanline 15, prefetch line 16. On every visible scanline, display
+    // At raster 15, latch the DLL. Beginning at raster 16, display
     // the previously prepared line while fetching graphics into the other bank.
-    unsigned renderScanline(const MemoryBus& bus, unsigned raster);
+    void beginRaster(unsigned raster);
+    unsigned prepareRaster(const MemoryBus& bus, unsigned raster, unsigned startDelayClocks=0);
+    void displayUntil(unsigned raster, unsigned mariaClocks, bool enabled);
     void setVblank(bool blank) { vblank = blank; }
     bool consumeWsync() { bool result = wsync; wsync = false; return result; }
     bool dmaEnabled() const { return (registers[0x1c] & 0x60) == 0x40; }
@@ -72,11 +80,15 @@ private:
     unsigned showBank = 0;
     uint16_t dllCursor = 0, currentList = 0;
     bool dllLatched = false;
+    bool dmaStartedThisFrame = false;
+    bool newZone = false;
+    uint16_t zoneEntry = 0;
+    void loadZone(const MemoryBus& bus);
     int zoneRemaining = -1;
     uint8_t zoneFlags = 0;
     bool writeMode = false;
-    unsigned dmaPrepare(const MemoryBus& bus, unsigned raster);
-    void display(unsigned raster);
+    unsigned dmaPrepare(const MemoryBus& bus, unsigned raster, unsigned startDelayClocks);
+    unsigned displayedPixels = 0;
     static uint32_t color(uint8_t code, bool grayscale);
 };
 
@@ -85,7 +97,21 @@ struct Tia {
     // reads (INPT0..INPT5) and writes (PF/reflect/motion registers).
     // Their input pins must never be corrupted by write-only register accesses.
     std::array<uint8_t, 6> inputPins{};
-    std::array<uint8_t, 0x20> registers{};
+    std::array<bool, 2> triggerLatchedLow{};
+    void setTriggerPin(unsigned player, uint8_t value);
+    static constexpr uint64_t PaddleFull = uint64_t(1) << 32;
+    std::array<bool,2> paddleConnected{};
+    std::array<uint16_t,4> paddlePosition{};
+    std::array<uint64_t,4> paddleCharge{};
+    static unsigned paddleClocks(uint16_t position) {
+        return 114u + unsigned((uint64_t(position)*25764u + 32767u)/65535u);
+    }
+    void setPaddles(unsigned port,bool connected,uint16_t first,uint16_t second);
+    void tickPaddles(unsigned clocks);
+    uint8_t paddlePin(unsigned index) const {
+        return paddleConnected[index/2] && !(registers[1]&0x80u) && paddleCharge[index]>=PaddleFull ? 0x80u : 0u;
+    }
+    std::array<uint8_t, 0x40> registers{}; // six write address pins in 2600 mode
     void reset();
     bool wsync = false;
     uint8_t read(uint16_t address) const;
@@ -99,7 +125,7 @@ struct Riot6532 {
     uint32_t timerTicks = 0;
     uint8_t timerValue = 0;
     uint8_t portAInputs = 0xff, portBInputs = 0xff;
-    uint8_t portAOutput = 0xff, portBOutput = 0xff;
+    uint8_t portAOutput = 0, portBOutput = 0;
     uint8_t portADirection = 0, portBDirection = 0;
     bool timerIrqEnabled = false;
     bool pa7IrqEnabled = false;
@@ -112,10 +138,13 @@ struct Riot6532 {
     uint16_t timerPrescale = 1; // original programmed divider, restored after INTIM acknowledge
     uint32_t timerAccumulator = 0;
     bool timerUnderflow = false;
+    bool timerJustUnderflowed = false; // same-phi2 timer read/write does not clear IRQ
     void reset();
     void tick(unsigned cpuCycles);
     void setInputs(const ConsoleInputs& inputs);
+    void setDifficultySwitches(uint8_t advancedMask){portBInputs=uint8_t((portBInputs&0x3fu)|((advancedMask&3u)<<6));}
     uint8_t read(uint16_t address);
+    uint8_t peek(uint16_t address) const;
     void write(uint16_t address, uint8_t value);
 };
 
@@ -126,21 +155,19 @@ struct AudioPipeline {
     uint32_t cpuClock = 1789773;
     uint64_t clockFraction = 0;
     unsigned tiaDivider = 0;
-    std::array<uint16_t,2> frequencyCounter{{1,1}};
-    std::array<uint8_t,2> waveState{{0,0}};
-    // Each TIA audio channel owns its own tone/noise phase and polynomial
-    // state. The synthesis is digital/approximate; no analog RC filter yet.
-    std::array<uint16_t,2> poly9{{0x1ff,0x1ff}};
-    std::array<uint8_t,2> poly5{{0x1f,0x1f}}, poly4{{0x0f,0x0f}};
-    std::array<unsigned,2> dividerPhase{{0,0}};
+    std::array<TiaAudioChannel,2> tiaChannels{};
+    int64_t tiaArea=0;
+    int64_t pokeyArea=0; // doubled time units for exact half-clock integration
+    FmResampler fmResampler;
+    uint64_t fmLastSample=0;
+    int64_t covoxArea=0;
     std::array<int16_t,QueueSize> queue{};
     size_t readPos = 0, writePos = 0, count = 0;
     void reset();
-    void advance(unsigned cpuClocks,const Tia& tia,Pokey* pokey=nullptr,Pokey* extraPokey=nullptr);
+    void advance(unsigned cpuClocks,const Tia& tia,Pokey* pokey=nullptr,Pokey* extraPokey=nullptr,Ym2151* ym=nullptr,Pokey* expansionPokey=nullptr,Ym2151* expansionYm=nullptr,int covox=0);
     size_t available() const{return count;}
     size_t readSamples(int16_t* dst,size_t capacity);
-    // CP04 TIA synthesis is an approximate two-channel generator. POKEY and
-    // the detailed 16-mode polynomial gating tables remain unimplemented.
+    // Digital TIA feedback model; physical analog mix and phase timing remain unverified.
 };
 
 struct VideoTiming {

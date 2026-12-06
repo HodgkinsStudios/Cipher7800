@@ -1,0 +1,8 @@
+Source: https://github.com/aaronsgiles/ymfm
+Git blob SHA-1 (verified):
+f73e841aa27bc5490b6f23a9efb739dd46752eb1  LICENSE
+6427e34cda2c94f013443a49647119b99ff861cd  src/ymfm.h
+d40409fddfd62bdd7232347de5a318bd75c97f92  src/ymfm_fm.h
+675424839ce9cf3c589e550e7f638effbfe5483c  src/ymfm_fm.ipp
+b126135d4ffd5a23c67e0a53035f9d8e823f12ed  src/ymfm_opm.h
+03f54fb90392f0f571e2ff394014f04783847cf3  src/ymfm_opm.cpp

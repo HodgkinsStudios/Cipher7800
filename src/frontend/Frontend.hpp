@@ -25,6 +25,8 @@ private:
     void closeInput();
     void chooseRom();
     void chooseBios();
+    void chooseHsc();
+    bool saveHsc();
     void refreshTitle();
     void flash(const std::string& message);
     void drawText(Window win,int x,int baseline,const std::string& str,unsigned long color);
@@ -46,6 +48,7 @@ private:
     bool wasPaused_=false;
     std::string status_="Ready - load an Atari 7800 ROM";
     std::set<KeySym> heldKeys_;
+    uint16_t paddleX_=32768,paddleY_=32768;
     CoreClient emulator_;
     InputConfig bindings_;
     Gamepad gamepad_;

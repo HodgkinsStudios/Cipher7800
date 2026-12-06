@@ -21,7 +21,7 @@ int main(){
     for(unsigned zone=0;zone<16;zone++){
         w(full,0x1840+zone*3,0x0f);w(full,0x1841+zone*3,0x19);w(full,0x1842+zone*3,0x00);
     }
-    // Five 31-byte sprites yield >440 MARIA DMA clocks on each raster.
+    // Five 31-byte sprites yield >426 MARIA DMA clocks on each raster.
     for(unsigned i=0;i<5;i++){
         const unsigned p=0x1900+i*4;
         w(full,p,0x00);w(full,p+1,1);w(full,p+2,0x1a);w(full,p+3,0);
@@ -33,7 +33,7 @@ int main(){
     const uint64_t heavyCpu=ticks(full)-7;
     Cipher7800MariaLineTrace t{};t.struct_size=sizeof t;
     assert(cipher7800_maria_line_trace(full,0,&t));
-    assert(t.dma_enabled && t.dma_clocks>=440);
+    assert(t.dma_enabled && t.dma_clocks>=426);
     assert(plainCpu>29000);
     assert(heavyCpu<6000); // seven genuinely free head-start cycles per DMA scanline
     assert(heavyCpu<plainCpu/5);

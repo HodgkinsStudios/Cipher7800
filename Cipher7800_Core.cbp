@@ -32,11 +32,20 @@
     <Unit filename="src/core/Cpu6502.cpp" />
     <Unit filename="src/core/Emulator.cpp" />
     <Unit filename="src/core/Emulator.hpp" />
-    <Unit filename="src/core/Hardware.cpp" />
+    <Unit filename="src/core/HighScoreCartridge.cpp" />
+  <Unit filename="src/core/HighScoreCartridge.hpp" />
+  <Unit filename="src/core/Hardware.cpp" />
     <Unit filename="src/core/Hardware.hpp" />
+    <Unit filename="src/core/TiaAudioChannel.hpp" />
     <Unit filename="src/core/MemoryBus.cpp" />
     <Unit filename="src/core/MemoryBus.hpp" />
-    <Unit filename="src/core/Pokey.cpp" />
+    <Unit filename="src/core/ExpansionBoard.hpp" />
+    <Unit filename="src/core/FmResampler.hpp" />
+    <Unit filename="src/core/Ym2151.cpp" />
+  <Unit filename="src/core/Ym2151.hpp" />
+  <Unit filename="src/core/ymfm/src/ymfm_opm.cpp" />
+  <Unit filename="src/core/ymfm/src/ymfm_opm.h" />
+  <Unit filename="src/core/Pokey.cpp" />
     <Unit filename="src/core/Pokey.hpp" />
  </Project>
 </CodeBlocks_project_file>

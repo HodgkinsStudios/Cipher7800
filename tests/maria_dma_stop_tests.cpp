@@ -27,10 +27,10 @@ int main(){
    Cipher7800MariaLineDetail d{};d.struct_size=sizeof(d);
    assert(cipher7800_maria_line_trace(c,row,&t));
    assert(cipher7800_maria_line_detail(c,row,&d));
-   assert(t.dma_clocks<=440u);
-   if(t.dma_clocks==440u){assert(d.stop_reason==2);++saturated;}
+   assert(t.dma_clocks<=426u);
+   if(t.dma_clocks==426u){assert(d.stop_reason==2);++saturated;}
  }
  assert(saturated>=200);
  cipher7800_destroy(c);
- std::puts("PASS CP09 MARIA: never cross the 440-clock DMA budget, even for saturated line lists");
+ std::puts("PASS CP09 MARIA: never cross the 426-clock DMA budget, even for saturated line lists");
 }

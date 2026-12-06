@@ -11,7 +11,7 @@ static std::vector<uint8_t> synthetic(unsigned version,unsigned legacy,unsigned 
     std::fill(b.begin(),b.begin()+128,0);b[0]=uint8_t(version);
     const char* magic="ATARI7800";for(int i=0;i<9;++i)b[1+i]=uint8_t(magic[i]);
     b[51]=0x80;b[53]=uint8_t(legacy>>8);b[54]=uint8_t(legacy);
-    b[55]=b[56]=1;b[66]=uint8_t(audio);b[67]=uint8_t(audio>>8);
+    b[55]=b[56]=1;b[66]=uint8_t(audio>>8);b[67]=uint8_t(audio);
     b[128]=0x4c;b[129]=0x00;b[130]=0x80; // endless JMP 8000
     b[128+0x7ffc]=0;b[128+0x7ffd]=0x80;
     return b;
@@ -22,7 +22,7 @@ int main(){
     assert(cipher7800_load_rom_bytes(c,legacy.data(),legacy.size(),"pokey-legacy"));
     assert(cipher7800_mapper_supported(c));
     assert(cipher7800_debug_read(c,0x4008)==0xff); // ALLPOT / no attached pots
-    assert(cipher7800_debug_read(c,0x400e)==0xff); // no IRQ asserted
+    assert(cipher7800_debug_read(c,0x400e)==0xf7); // no IRQ asserted
     const auto initial=cipher7800_debug_read(c,0x400a);
     cipher7800_debug_write(c,0x4000,17); // AUDF1
     cipher7800_debug_write(c,0x4001,0xAF); // AUDC1 distortion+volume
@@ -62,20 +62,20 @@ int main(){
     assert(cipher7800_mapper_supported(c));
     // v4 independently decodes all standard single POKEY placements.
     for(const auto subtype:{1u,2u,4u,5u}){
-        v4[66]=uint8_t(subtype);
+        v4[67]=uint8_t(subtype);
         assert(cipher7800_load_rom_bytes(c,v4.data(),v4.size(),"pokey-location"));
         assert(cipher7800_mapper_supported(c));
         const uint16_t at=subtype==1?0x440:subtype==2?0x450:subtype==4?0x800:0x4000;
         assert(cipher7800_debug_read(c,uint16_t(at+8))==0xff);
     }
     // Dual v4 POKEY has independent state at $440 and $450.
-    v4[66]=3;
+    v4[67]=3;
     assert(cipher7800_load_rom_bytes(c,v4.data(),v4.size(),"pokey-dual"));
     assert(cipher7800_mapper_supported(c));
     assert(cipher7800_debug_read(c,0x44a)==cipher7800_debug_read(c,0x45a));
     cipher7800_step_frame(c);
     // Explicitly unsupported higher audio bitfields remain unsupported.
-    v4[66]=6;
+    v4[67]=6;
     assert(cipher7800_load_rom_bytes(c,v4.data(),v4.size(),"unsupported-audio"));
     assert(!cipher7800_mapper_supported(c));
     cipher7800_destroy(c);

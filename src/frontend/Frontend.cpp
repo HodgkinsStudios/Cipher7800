@@ -23,6 +23,12 @@ constexpr int RowHeight=34;
 constexpr int InputWidth=1000;
 constexpr int InputHeight=800;
 constexpr int BottomButtons=705;
+std::filesystem::path hscNvramPath(){
+    const char* xdg=std::getenv("XDG_DATA_HOME");
+    const char* home=std::getenv("HOME");
+    auto root=xdg&&xdg[0]=='/'?std::filesystem::path(xdg):std::filesystem::path(home&&*home?home:".")/".local"/"share";
+    return root/"HodgkinsStudios"/"Cipher7800"/"hsc"/"scores.bin";
+}
 bool executableAvailable(const char* executable){
     const char* path=std::getenv("PATH");if(!path)return false;
     std::string list(path);size_t start=0;
@@ -85,6 +91,7 @@ bool Frontend::init(){
     XMapWindow(display_,main_);refreshTitle();return true;
 }
 void Frontend::finish(){if(!display_)return;
+    if(emulator_.hscAvailable())saveHsc();
     if(input_)XDestroyWindow(display_,input_);
     if(font_)XFreeFont(display_,font_);
     if(gc_)XFreeGC(display_,gc_);
@@ -94,6 +101,7 @@ void Frontend::finish(){if(!display_)return;
 void Frontend::drawMain(){
     if(!display_)return;
     rect(main_,0,0,mainWidth_,mainHeight_,rgb(0,0,0));
+    if(emulator_.hasVideoSource())drawVideo();
     rect(main_,0,0,mainWidth_,MenuHeight,rgb(231,231,231));
     if(openMenu_==1)rect(main_,0,0,82,MenuHeight,rgb(193,208,229));
     if(openMenu_==2)rect(main_,82,0,112,MenuHeight,rgb(193,208,229));
@@ -103,14 +111,18 @@ void Frontend::drawMain(){
         rect(main_,0,MenuHeight,420,6*44,rgb(245,245,245));
         const std::array<std::string,6> items={"Load Atari 7800 ROM","Load Atari 7800 BIOS","Reset",
             emulator_.biosEnabled()?"Boot without BIOS: Off":"Boot without BIOS: On",
-            emulator_.fixedBank6Override()?"Fixed Bank6 override: On":"Fixed Bank6 override: Off","Exit"};
+            emulator_.bank6Policy()==2?"Legacy mapper: Auto":emulator_.bank6Policy()==1?"Legacy mapper: Forced Bank6":"Legacy mapper: Header only","Exit"};
         for(int i=0;i<6;i++)drawText(main_,18,MenuHeight+30+i*44,items[i],rgb(20,20,20));
-    }else if(openMenu_==2){rect(main_,82,MenuHeight,220,44,rgb(245,245,245));drawText(main_,101,MenuHeight+30,"Input",rgb(20,20,20));}
-    if(emulator_.romLoaded())drawVideo();
+    }else if(openMenu_==2){
+        rect(main_,82,MenuHeight,420,9*44,rgb(245,245,245));
+        const auto m=emulator_.difficultySwitches();
+        const std::array<std::string,9> items={"Input",m&1?"P1 difficulty: Advanced":"P1 difficulty: Basic",m&2?"P2 difficulty: Advanced":"P2 difficulty: Basic",emulator_.paddlesConnected(0)?"P1 controller: Mouse paddles":emulator_.lightGunConnected(0)?"P1 controller: Mouse light gun":"P1 controller: Joystick",emulator_.regionPolicy()==2?"Console timing: PAL (50 Hz)":emulator_.regionPolicy()==1?"Console timing: NTSC (60 Hz)":"Console timing: Auto","Load High Score Cartridge ROM",emulator_.hscAvailable()?"Detach High Score Cartridge":"High Score Cartridge: Not attached","Save High Score SRAM",emulator_.expansionPolicy()==3?"Expansion: XM":emulator_.expansionPolicy()==2?"Expansion: XBoard":emulator_.expansionPolicy()==1?"Expansion: None":"Expansion: Auto"};
+        for(int i=0;i<9;++i)drawText(main_,101,MenuHeight+30+i*44,items[i],rgb(20,20,20));
+    }
     XFlush(display_);
 }
 void Frontend::drawVideo(){
-    if(!display_||mainHeight_<=MenuHeight||!emulator_.romLoaded())return;
+    if(!display_||mainHeight_<=MenuHeight||!emulator_.hasVideoSource())return;
     const int srcW=int(cipher7800_frame_width()),srcH=int(cipher7800_frame_height());
     std::vector<uint32_t> frame(size_t(srcW)*srcH);
     if(!emulator_.copyFrame(frame.data(),frame.size()))return;
@@ -168,10 +180,16 @@ void Frontend::flash(const std::string& s){status_=s;std::cerr<<"Cipher7800: "<<
 void Frontend::refreshTitle(){if(!display_)return;
     std::string title="Cipher7800  |  "+status_;
     if(emulator_.romLoaded()) title+="  |  "+emulator_.romTitle();
+    else if(emulator_.hasVideoSource())title+="  |  PAL BIOS (no cartridge)";
+    if(emulator_.regionPolicy())title+=emulator_.regionPolicy()==2?"  [PAL forced]":"  [NTSC forced]";
     if(!emulator_.biosEnabled())title+="  [BIOS bypassed]";
     if(emulator_.fixedBank6Override())title+="  [Fixed Bank6 enabled]";
     else if(emulator_.biosAvailable())title+="  [BIOS loaded]";
-    if(emulator_.paused()&&emulator_.romLoaded())title+="  [Paused]";
+    if(emulator_.expansionType()>=2)title+=emulator_.expansionType()==3?"  [XM]":"  [XBoard]";
+    if(emulator_.paddlesConnected(0))title+="  [Mouse paddles]";
+    else if(emulator_.lightGunConnected(0))title+="  [Mouse light gun]";
+    if(emulator_.hscAvailable())title+="  [HSC attached]";
+    if(emulator_.paused()&&emulator_.hasVideoSource())title+="  [Paused]";
     XStoreName(display_,main_,title.c_str());
 }
 std::string Frontend::chooseFile(const char* title,const char* filter){
@@ -194,7 +212,29 @@ void Frontend::chooseBios(){
     const auto path=chooseFile("Select Atari 7800 BIOS","BIOS ROM files | *.rom *.ROM *.bin *.BIN");
     if(path.empty()){flash("BIOS selection cancelled (or Zenity unavailable)");return;}
     std::string error;if(!emulator_.loadBios(path,error)){flash("BIOS error: "+error);return;}
-    flash("BIOS securely copied to user data directory");
+    flash("BIOS stored; matching regional image selected automatically");
+}
+bool Frontend::saveHsc(){
+    if(!emulator_.hscAvailable()){flash("No High Score Cartridge attached");return false;}
+    std::string error;
+    if(!emulator_.saveHscNvram(hscNvramPath().string(),error)){std::cerr<<"High Score SRAM save failed: "<<error<<"\n";flash("High Score SRAM save failed: "+error);return false;}
+    flash("High Score SRAM saved");return true;
+}
+void Frontend::chooseHsc(){
+    const auto path=chooseFile("Select High Score Cartridge ROM (4 KiB)","HSC ROM files | *.rom *.ROM *.bin *.BIN");
+    if(path.empty()){flash("High Score Cartridge selection cancelled");return;}
+    std::string error;
+    if(emulator_.hscAvailable()){
+        if(!saveHsc())return;
+    }else{
+        const auto save=hscNvramPath();std::error_code ec;
+        const bool exists=std::filesystem::exists(save,ec);
+        if(ec){flash("Cannot inspect High Score SRAM: "+ec.message());return;}
+        // Never overwrite a malformed existing score file with fresh RAM.
+        if(exists&&!emulator_.loadHscNvram(save.string(),error)){flash("High Score SRAM load failed: "+error);return;}
+    }
+    if(!emulator_.loadHsc(path,error)){flash("High Score ROM error: "+error);return;}
+    flash("High Score Cartridge attached (console reset)");
 }
 void Frontend::openInput(){
     if(input_)return;
@@ -218,11 +258,26 @@ void Frontend::handleMainClick(int x,int y){
     }else if(openMenu_==1&&x>=0&&x<420&&y>=MenuHeight&&y<MenuHeight+6*44){
         int i=(y-MenuHeight)/44;openMenu_=0;
         switch(i){case 0:chooseRom();break;case 1:chooseBios();break;case 2:emulator_.reset();flash("System reset");break;case 3:emulator_.setBiosEnabled(!emulator_.biosEnabled());
-            flash(emulator_.biosEnabled()?"BIOS enabled (console reset)":"BIOS bypassed (console reset; PAL cartridges may require this)");break;
-        case 4:emulator_.setFixedBank6Override(!emulator_.fixedBank6Override());
-            flash(emulator_.fixedBank6Override()?"Manual SuperGame bank6-at-$4000 override enabled (console reset)":"Automatic cartridge mapping restored (console reset)");break;
+            flash(emulator_.biosEnabled()?"BIOS enabled (console reset)":"BIOS bypassed (console reset)");break;
+        case 4:emulator_.setBank6Policy((emulator_.bank6Policy()+1)%3);
+            flash(emulator_.bank6Policy()==2?"Legacy mapper auto (console reset)":emulator_.bank6Policy()==1?"Fixed Bank6 forced (console reset)":"Header-only cartridge mapping (console reset)");break;
         case 5:quit_=true;break;}
-    }else if(openMenu_==2&&x>=82&&x<302&&y>=MenuHeight&&y<MenuHeight+44)openInput();
+    }else if(openMenu_==2&&x>=82&&x<502&&y>=MenuHeight&&y<MenuHeight+9*44){
+        int row=(y-MenuHeight)/44;openMenu_=0;
+        if(row==0)openInput();
+        else if(row<=2)emulator_.setDifficultySwitches(uint8_t(emulator_.difficultySwitches()^(1u<<(row-1))));
+        else if(row==3){
+            if(emulator_.paddlesConnected(0))emulator_.setPaddles(0,false,0,0,false,false);
+            else if(emulator_.lightGunConnected(0))emulator_.setPaddles(0,true,paddleX_=32768,paddleY_=32768,false,false);
+            else emulator_.setLightGun(0,true,-1,-1,false);
+            refreshTitle();
+        }
+        else if(row==4){emulator_.setRegionPolicy((emulator_.regionPolicy()+1)%3);flash("Console timing changed (console reset)");}
+        else if(row==5)chooseHsc();
+        else if(row==6){if(saveHsc()){emulator_.unloadHsc();flash("High Score Cartridge detached (console reset)");}}
+        else if(row==7)saveHsc();
+        else {emulator_.setExpansionPolicy((emulator_.expansionPolicy()+1)%4);flash("Expansion selection changed (console reset)");}
+    }
     else openMenu_=0;
     drawMain();
 }
@@ -287,6 +342,38 @@ void Frontend::pollInputs(){
         else {const KeySym ks=XStringToKeysym(bindings_.entries[i].key.c_str());inputs.pressed[i]=ks!=NoSymbol&&heldKeys_.count(ks)!=0;}
     }
     emulator_.setInputs(inputs);
+    if(emulator_.lightGunConnected(0)){
+        Window root,child;int rx,ry,mx,my;unsigned mask=0;
+        int x=-1,y=-1;bool trigger=false;
+        if(!input_&&!openMenu_&&XQueryPointer(display_,main_,&root,&child,&rx,&ry,&mx,&my,&mask)){
+            const int w=std::min(mainWidth_,(mainHeight_-MenuHeight)*4/3);
+            const int h=std::min(mainHeight_-MenuHeight,w*3/4);
+            const int left=(mainWidth_-w)/2,top=MenuHeight+(mainHeight_-MenuHeight-h)/2;
+            if(w>0&&h>0&&mx>=left&&mx<left+w&&my>=top&&my<top+h){
+                x=(mx-left)*int(cipher7800_frame_width())/w;
+                y=(my-top)*int(cipher7800_frame_height())/h;
+            }
+            trigger=my>=MenuHeight&&my<mainHeight_&&mx>=0&&mx<mainWidth_&&(mask&Button1Mask);
+        }
+        emulator_.setLightGun(0,true,x,y,trigger);
+    }else if(emulator_.paddlesConnected(0)){
+        Window root,child;int rx,ry,mx,my;unsigned mask=0;
+        bool fireFirst=false,fireSecond=false;
+        if(!input_&&!openMenu_&&XQueryPointer(display_,main_,&root,&child,&rx,&ry,&mx,&my,&mask)){
+            const int w=std::min(mainWidth_,(mainHeight_-MenuHeight)*4/3);
+            const int h=std::min(mainHeight_-MenuHeight,w*3/4);
+            const int left=(mainWidth_-w)/2,top=MenuHeight+(mainHeight_-MenuHeight-h)/2;
+            if(w>1&&h>1){
+                const bool inside=mx>=left&&mx<left+w&&my>=top&&my<top+h;
+                if(inside){
+                    paddleX_=uint16_t(uint64_t(mx-left)*65535u/unsigned(w-1));
+                    paddleY_=uint16_t(uint64_t(my-top)*65535u/unsigned(h-1));
+                    fireFirst=bool(mask&Button1Mask);fireSecond=bool(mask&Button3Mask);
+                }
+            }
+        }
+        emulator_.setPaddles(0,true,paddleX_,paddleY_,fireFirst,fireSecond);
+    }
 }
 int Frontend::run(){
     if(!init())return 1;

@@ -15,13 +15,13 @@ Thank you for your interest in improving Cipher7800. This is an experimental emu
 ./build.sh
 ```
 
-This performs a clean full build and synthetic tests, checks the C ABI and attempts X11 smoke tests. For faster incremental work, use `make emulator`, `make test` and `make check-abi` separately.
+This performs a clean full build and synthetic tests, checks the C ABI and attempts legacy X11 and SDL2 desktop smoke tests. For faster incremental work, use `make emulator`, `make test` and `make check-abi` separately.
 
 ## Architecture requirements
 
 - Keep emulator systems in `src/core/`, without X11, desktop GUI or host-input dependencies.
 - Preserve `libCipher7800Core.so.1` C ABI major 1 and existing exported functions unless a deliberate ABI change is discussed and documented.
-- Preserve the existing Linux/X11 frontend and Code::Blocks workspace.
+- Preserve the SDL2 desktop, optional legacy X11 frontend and Code::Blocks workspace.
 - Prefer general hardware timing/register fixes supported by new regression coverage; do not add title-specific hacks.
 - Update any affected documentation and distinguish synthetic test passes from physical-hardware correctness.
 

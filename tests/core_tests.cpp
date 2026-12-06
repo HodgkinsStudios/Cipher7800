@@ -28,6 +28,7 @@ int main(){
     assert(cipher7800_debug_read(c,0xfffc)==0x34);
     cipher7800_debug_write(c,1,5);assert(cipher7800_debug_read(c,0xfffc)==0x34);
     cipher7800_reset(c);
+    cipher7800_debug_write(c,1,2); // real BIOS power-on leaves MARIA/RAM disabled
     cipher7800_debug_write(c,0x1800,0x44);assert(cipher7800_debug_read(c,0x1800)==0x44);
     cipher7800_debug_write(c,0x2040,0x7a);assert(cipher7800_debug_read(c,0x0040)==0x7a);
     cipher7800_debug_write(c,0x0140,0x6a);
@@ -49,6 +50,7 @@ int main(){
     sg[50]=1;sg[53]=0;sg[54]=2;sg[55]=1;sg[56]=1;sg[64]=1;
     for(unsigned bank=0;bank<4;bank++)std::fill(sg.begin()+128+bank*16384,sg.begin()+128+(bank+1)*16384,uint8_t(bank+0x10));
     writeFile(tmp/"supergame.a78",sg);
+    cipher7800_set_bios_enabled(c,0); // native direct-launch mapper fixture
     assert(cipher7800_load_rom(c,(tmp/"supergame.a78").c_str()));
     assert(cipher7800_mapper_supported(c));
     assert(cipher7800_debug_read(c,0xc000)==0x13);

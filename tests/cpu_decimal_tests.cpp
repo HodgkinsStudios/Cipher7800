@@ -31,6 +31,20 @@ int main(){
     assert(cipher7800_step_instruction(c)==3);
     assert(cipher7800_step_instruction(c)==4);
     assert(state(c).pc==0x18fe);
+    // Visual6502 decimal ADC vectors, including invalid BCD digits.
+    struct Case { uint8_t a,b,c,result,flags; };
+    const Case cases[]={
+        {0x00,0x00,0,0x00,0x02},{0x79,0x00,1,0x80,0xc0},
+        {0x24,0x56,0,0x80,0xc0},{0x93,0x82,0,0x75,0x41},
+        {0x89,0x76,0,0x65,0x01},{0x89,0x76,1,0x66,0x03},
+        {0x80,0xf0,0,0xd0,0x41},{0x80,0xfa,0,0xe0,0x81},
+        {0x2f,0x4f,0,0x74,0x00},{0x6f,0x00,1,0x76,0x00}};
+    for(const auto& v:cases){
+        cipher7800_reset(c);
+        put(c,0x1800,{0xf8,uint8_t(v.c?0x38:0x18),0xa9,v.a,0x69,v.b});
+        for(int i=0;i<4;++i)assert(cipher7800_step_instruction(c)==2);
+        const auto r=state(c);assert(r.a==v.result);assert((r.status&0xc3)==v.flags);
+    }
     cipher7800_destroy(c);
     std::cout<<"PASS CPU decimal mode, indexed-read page penalty, taken branch page penalty\n";
 }

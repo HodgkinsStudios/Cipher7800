@@ -43,9 +43,17 @@ int main(){
     click(d,input,421,729); // Save
     click(d,input,750,729); // Return
     if(findByTitle(d,"Cipher7800 - Input Configuration")){std::cerr<<"Input popup remained open\n";return 1;}
+    for(const char* label:{"[NTSC forced]","[PAL forced]"}){click(d,main,115,20);click(d,main,145,238);if(!findByTitle(d,label)){std::cerr<<"Region selector failed\n";return 1;}}
+    click(d,main,115,20);click(d,main,145,238);if(findByTitle(d,"[PAL forced]")){std::cerr<<"Region selector did not return to Auto\n";return 1;}
+    for(const char* label:{"[Mouse light gun]","[Mouse paddles]"}){click(d,main,115,20);click(d,main,145,194);if(!findByTitle(d,label)){std::cerr<<"Controller selector failed\n";return 1;}}
+    click(d,main,115,20);click(d,main,145,194);if(findByTitle(d,"[Mouse paddles]")||findByTitle(d,"[Mouse light gun]")){std::cerr<<"Controller selector did not restore joystick\n";return 1;}
+    // Auto -> None -> XBoard -> XM -> Auto, without shifting existing rows.
+    click(d,main,115,20);click(d,main,145,414);
+    for(const char* label:{"[XBoard]","[XM]"}){click(d,main,115,20);click(d,main,145,414);if(!findByTitle(d,label)){std::cerr<<"Expansion selector failed\n";return 1;}}
+    click(d,main,115,20);click(d,main,145,414);if(findByTitle(d,"[XM]")||findByTitle(d,"[XBoard]")){std::cerr<<"Expansion selector did not return to Auto\n";return 1;}
     click(d,main,45,20);click(d,main,40,193); // File -> Boot without BIOS (toggle)
     click(d,main,45,20);click(d,main,40,237); // File -> Fixed Bank6 override
     click(d,main,45,20);click(d,main,40,281); // File -> Exit
-    std::cout<<"PASS: GUI main window, Config > Input, reset/save/return, File > BIOS bypass / Bank6 override, File > Exit\n";
+    std::cout<<"PASS: GUI main window, Config > Input, region, controller and expansion selectors, reset/save/return, File > BIOS bypass / Bank6 override, File > Exit\n";
     XCloseDisplay(d);return 0;
 }

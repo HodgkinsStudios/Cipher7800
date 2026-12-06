@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Cipher7800 is experimental. There is currently no published long-term support or security-update schedule. If a v0.1 GitHub release is published, its maintenance status will be indicated in release notes.
+Cipher7800 is experimental. There is currently no published long-term support or security-update schedule. Maintenance status is indicated in the relevant release notes.
 
 ## Reporting a vulnerability
 

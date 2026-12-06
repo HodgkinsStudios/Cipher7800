@@ -17,7 +17,7 @@ int main(){
  cipher7800_debug_write(c,0x294,0);
  assert(cipher7800_step_instruction(c)==3);
  assert((cipher7800_debug_read(c,0x285)&0x80)!=0);
- assert(cipher7800_debug_read(c,0x284)==0xfd); // acknowledge via INTIM; free-run continued
+ assert(cipher7800_debug_read(c,0x284)==0xfe); // 29851 mod 3 = 1: only two remaining JMP cycles elapse
  assert((cipher7800_debug_read(c,0x285)&0x80)==0);
  cipher7800_destroy(c);
  std::printf("PASS RIOT phi2 timing and interrupt acknowledge (timer after frame=%u)\n",v);

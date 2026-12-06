@@ -31,7 +31,7 @@ export CIPHER7800_TEST_ROM="$tmp/demo.zip"
 export PATH="$tmp:$PATH"
 export CIPHER7800_NO_AUDIO=1
 xvfb-run -a sh -c '
-  ./bin/Cipher7800 > /tmp/cipher7800_zip_gui_smoke.log 2>&1 &
+  ./bin/Cipher7800 --legacy-x11 > /tmp/cipher7800_zip_gui_smoke.log 2>&1 &
   pid=$!
   ./bin/gui_zip_smoke
   code=$?

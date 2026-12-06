@@ -45,7 +45,7 @@ int main(){
         assert(cipher7800_step_instruction(c)==3);
         assert(state(c).pc==0x0284);
         // Make INTIM present opcode CLC and arm PA7 falling edge.
-        cipher7800_debug_write(c,0x0294,0x18); // /1 timer, CLC opcode
+        cipher7800_debug_write(c,0x0295,0x19); // /8 first tick produces CLC
         cipher7800_debug_write(c,0x0281,0x80); // PA7 output
         cipher7800_debug_write(c,0x0280,0x00); // falling edge => PA7 flag
         assert(cipher7800_step_instruction(c)==3); // CLC + slow I/O read
@@ -57,7 +57,7 @@ int main(){
     {
         auto*c=make({0x4c,0x84,0x02});
         assert(cipher7800_step_instruction(c)==3);
-        cipher7800_debug_write(c,0x0294,0x68); // PLA opcode
+        cipher7800_debug_write(c,0x0295,0x69); // /8 first tick produces PLA
         cipher7800_debug_write(c,0x0281,0x80);
         cipher7800_debug_write(c,0x0280,0x00);
         assert(cipher7800_step_instruction(c)==5); // PLA 4 plus 1 slow cycle
@@ -74,7 +74,7 @@ int main(){
         auto*c=cipher7800_create();assert(c);
         assert(cipher7800_load_rom_bytes(c,rom.data(),rom.size(),"CP18 RTS discard"));
         assert(cipher7800_step_instruction(c)==6);
-        cipher7800_debug_write(c,0x0294,0x60); // RTS opcode in INTIM
+        cipher7800_debug_write(c,0x0295,0x61); // /8 first tick produces RTS
         cipher7800_debug_write(c,0x0281,0x80);
         cipher7800_debug_write(c,0x0280,0x00); // PA7 falling edge
         assert(cipher7800_step_instruction(c)==7); // 6 + 2 slow half cycles
