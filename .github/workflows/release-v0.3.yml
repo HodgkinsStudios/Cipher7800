@@ -35,10 +35,12 @@ jobs:
         run: python3 tools/check_release.py
       - name: Clean build and regression verification
         run: JOBS=2 ./build.sh
-      - name: Verify native chooser and desktop interactions
-        run: |
-          xvfb-run -a -s '-screen 0 1600x1000x24' python3 tools/desktop_native_smoke.py
-          xvfb-run -a -s '-screen 0 1600x1000x24' python3 tools/desktop_release_smoke.py
+      - name: Verify real GTK chooser and BIOS persistence
+        timeout-minutes: 3
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' python3 tools/desktop_native_smoke.py
+      - name: Verify desktop interactions and preferences persistence
+        timeout-minutes: 3
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' python3 tools/desktop_release_smoke.py
   publish:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
     needs: verify
