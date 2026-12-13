@@ -1,6 +1,7 @@
 // UI primitives derived from CipherNES Ubuntu (MIT, Copyright (c) 2026 Jacob Hodgkins).
 #pragma once
 #include "sdl2_minimal.h"
+#include "DesktopStyle.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
@@ -68,6 +69,7 @@ struct SDLApi {
     void (*DestroyRenderer)(SDL_Renderer*);
     SDL_Texture* (*CreateTexture)(SDL_Renderer*, Uint32, int, int, int);
     void (*DestroyTexture)(SDL_Texture*);
+    int (*SetTextureBlendMode)(SDL_Texture*, int);
     int (*UpdateTexture)(SDL_Texture*, const SDL_Rect*, const void*, int);
     int (*SetRenderDrawColor)(SDL_Renderer*, Uint8, Uint8, Uint8, Uint8);
     int (*SetRenderDrawBlendMode)(SDL_Renderer*, int);
@@ -125,7 +127,7 @@ struct SDLApi {
         SetWindowMinimumSize = NULL; SetWindowFullscreen = NULL;
         GetWindowID = NULL; GetWindowSize = NULL;
         CreateRenderer = NULL; DestroyRenderer = NULL; CreateTexture = NULL;
-        DestroyTexture = NULL; UpdateTexture = NULL; SetRenderDrawColor = NULL;
+        DestroyTexture = NULL; SetTextureBlendMode = NULL; UpdateTexture = NULL; SetRenderDrawColor = NULL;
         SetRenderDrawBlendMode = NULL; RenderClear = NULL; RenderCopy = NULL;
         RenderFillRect = NULL; RenderDrawRect = NULL; RenderDrawLine = NULL; RenderReadPixels = NULL;
         RenderPresent = NULL; GetRendererOutputSize = NULL; PollEvent = NULL;
@@ -178,7 +180,7 @@ struct SDLApi {
         LOAD_SDL(SetWindowMinimumSize); LOAD_SDL(SetWindowFullscreen);
         LOAD_SDL(GetWindowID); LOAD_SDL(GetWindowSize);
         LOAD_SDL(CreateRenderer); LOAD_SDL(DestroyRenderer); LOAD_SDL(CreateTexture);
-        LOAD_SDL(DestroyTexture); LOAD_SDL(UpdateTexture); LOAD_SDL(SetRenderDrawColor);
+        LOAD_SDL(DestroyTexture); LOAD_SDL(UpdateTexture); LOAD_SDL(SetTextureBlendMode); LOAD_SDL(SetRenderDrawColor);
         LOAD_SDL(SetRenderDrawBlendMode); LOAD_SDL(RenderClear); LOAD_SDL(RenderCopy);
         LOAD_SDL(RenderFillRect); LOAD_SDL(RenderDrawRect); LOAD_SDL(RenderDrawLine);
         LOAD_SDL(RenderReadPixels);
@@ -478,7 +480,7 @@ const uint8_t* glyph(char c) {
     return blank;
 }
 
-int textWidth(const std::string& text, int scale = 2) { return static_cast<int>(text.size()) * 6 * scale; }
+int textWidth(const std::string& text, int scale = 2) { return static_cast<int>(text.size()) * (scale<=1?6:scale==2?8:scale==3?12:16); }
 
 bool pointInRect(int x, int y, const SDL_Rect& r) {
     return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
@@ -573,27 +575,38 @@ PadBinding parsePadBinding(const std::string& token) {
 
 SDL_Scancode parseScancode(const std::string& value) {
     if (value.size() == 1 && value[0] >= 'A' && value[0] <= 'Z') return SDL_SCANCODE_A + value[0] - 'A';
-    if(value.size()==1&&value[0]>='1'&&value[0]<='9')return SDL_SCANCODE_1+value[0]-'1';if(value=="0")return SDL_SCANCODE_0;
-    if (value == "UpArrow") return SDL_SCANCODE_UP; if (value == "DownArrow") return SDL_SCANCODE_DOWN;
-    if (value == "LeftArrow") return SDL_SCANCODE_LEFT; if (value == "RightArrow") return SDL_SCANCODE_RIGHT;
-    if (value == "Enter") return SDL_SCANCODE_RETURN; if (value == "Back" || value == "Backspace") return SDL_SCANCODE_BACKSPACE;
-    if (value == "Space") return SDL_SCANCODE_SPACE; if (value == "Minus") return SDL_SCANCODE_MINUS;
+    if(value.size()==1&&value[0]>='1'&&value[0]<='9')return SDL_SCANCODE_1+value[0]-'1';
+    if(value=="0")return SDL_SCANCODE_0;
+    if (value == "UpArrow") return SDL_SCANCODE_UP;
+    if (value == "DownArrow") return SDL_SCANCODE_DOWN;
+    if (value == "LeftArrow") return SDL_SCANCODE_LEFT;
+    if (value == "RightArrow") return SDL_SCANCODE_RIGHT;
+    if (value == "Enter") return SDL_SCANCODE_RETURN;
+    if (value == "Back" || value == "Backspace") return SDL_SCANCODE_BACKSPACE;
+    if (value == "Space") return SDL_SCANCODE_SPACE;
+    if (value == "Minus") return SDL_SCANCODE_MINUS;
     if (value == "Equals") return SDL_SCANCODE_EQUALS;
-    if(value.size()>=2&&value[0]=='F'){int n=std::atoi(value.c_str()+1);if(n>=1&&n<=12)return SDL_SCANCODE_F1+n-1;}
+    if(value.size()>=2&&value[0]=='F'){int n=std::atoi(value.c_str()+1);
+    if(n>=1&&n<=12)return SDL_SCANCODE_F1+n-1;}
     return SDL_SCANCODE_UNKNOWN;
 }
 
 char scancodeCharacter(SDL_Scancode key, bool shift) {
     if (key >= SDL_SCANCODE_A && key <= SDL_SCANCODE_Z) return char((shift ? 'A' : 'a') + key - SDL_SCANCODE_A);
     if (key >= SDL_SCANCODE_1 && key <= SDL_SCANCODE_9) return char('1' + key - SDL_SCANCODE_1);
-    if (key == SDL_SCANCODE_0) return '0'; if (key == SDL_SCANCODE_SPACE) return ' ';
-    if (key == SDL_SCANCODE_MINUS) return shift ? '_' : '-'; if (key == SDL_SCANCODE_EQUALS) return shift ? '+' : '=';
+    if (key == SDL_SCANCODE_0) return '0';
+    if (key == SDL_SCANCODE_SPACE) return ' ';
+    if (key == SDL_SCANCODE_MINUS) return shift ? '_' : '-';
+    if (key == SDL_SCANCODE_EQUALS) return shift ? '+' : '=';
     return 0;
 }
 
 void drawText(SDLApi& sdl, SDL_Renderer* renderer, int x, int y, const std::string& text, int scale,
               Uint8 red, Uint8 green, Uint8 blue, Uint8 alpha = 255) {
-    sdl.SetRenderDrawColor(renderer, red, green, blue, alpha);
+    const auto c=ink(red,green,blue);
+    if(textCache.draw(sdl,renderer,x,y,labelCase(text),scale,c,alpha))return;
+    sdl.SetRenderDrawColor(renderer, c.r, c.g, c.b, alpha);
+    scale=1;
     int cursor = x;
     for (size_t i = 0; i < text.size(); ++i) {
         const uint8_t* rows = glyph(text[i]);
@@ -607,24 +620,11 @@ void drawText(SDLApi& sdl, SDL_Renderer* renderer, int x, int y, const std::stri
     }
 }
 
-void drawPanel(SDLApi& sdl, SDL_Renderer* renderer, const SDL_Rect& rect, Uint8 r = 12, Uint8 g = 20, Uint8 b = 32) {
-    sdl.SetRenderDrawColor(renderer, r, g, b, 255); sdl.RenderFillRect(renderer, &rect);
-    sdl.SetRenderDrawColor(renderer, 78, 139, 196, 255); sdl.RenderDrawRect(renderer, &rect);
-}
-
-void drawButton(SDLApi& sdl, SDL_Renderer* renderer, const SDL_Rect& rect, const std::string& label, bool hot = false) {
-    sdl.SetRenderDrawColor(renderer, hot ? 45 : 28, hot ? 102 : 58, hot ? 150 : 86, 255); sdl.RenderFillRect(renderer, &rect);
-    sdl.SetRenderDrawColor(renderer, hot ? 170 : 96, hot ? 220 : 158, 255, 255); sdl.RenderDrawRect(renderer, &rect);
-    int scale = rect.w >= textWidth(label, 2) + 16 ? 2 : 1;
-    drawText(sdl, renderer, rect.x + std::max(6, (rect.w - textWidth(label, scale)) / 2), rect.y + (rect.h - 7 * scale) / 2, label, scale, 238, 244, 250);
-}
-
-void drawTextBox(SDLApi& sdl, SDL_Renderer* renderer, const SDL_Rect& rect, const std::string& label, const std::string& value, bool active) {
-    drawText(sdl, renderer, rect.x, rect.y - 23, label, 2, 150, 195, 230);
-    sdl.SetRenderDrawColor(renderer, active ? 22 : 8, active ? 55 : 18, active ? 82 : 28, 255); sdl.RenderFillRect(renderer, &rect);
-    sdl.SetRenderDrawColor(renderer, active ? 255 : 86, active ? 210 : 144, active ? 90 : 190, 255); sdl.RenderDrawRect(renderer, &rect);
-    drawText(sdl, renderer, rect.x + 10, rect.y + 11, value + (active ? "_" : ""), 2, 235, 242, 248);
-}
+inline void fill(SDLApi& s,SDL_Renderer* ren,SDL_Rect r,Color c){s.SetRenderDrawColor(ren,c.r,c.g,c.b,255);s.RenderFillRect(ren,&r);}
+inline void outline(SDLApi& s,SDL_Renderer* ren,SDL_Rect r,Color c){s.SetRenderDrawColor(ren,c.r,c.g,c.b,255);s.RenderDrawRect(ren,&r);}
+void drawPanel(SDLApi& s,SDL_Renderer* ren,const SDL_Rect& r,Uint8 red=12,Uint8 g=20,Uint8 b=32){fill(s,ren,r,panelColor(red,g,b));outline(s,ren,r,theme().border);}
+void drawButton(SDLApi& s,SDL_Renderer* ren,const SDL_Rect& r,const std::string& label,bool hot=false){fill(s,ren,r,hot?theme().hover:theme().field);outline(s,ren,r,hot?theme().accent:theme().border);int scale=r.w>=textWidth(label,2)+12?2:1;std::string v=label;while(!v.empty()&&textWidth(v,scale)>r.w-10)v.pop_back();drawText(s,ren,r.x+std::max(5,(r.w-textWidth(v,scale))/2),r.y+(r.h-fontSize(scale))/2,v,scale,238,244,250);}
+void drawTextBox(SDLApi& s,SDL_Renderer* ren,const SDL_Rect& r,const std::string& label,const std::string& value,bool active){drawText(s,ren,r.x,r.y-23,label,2,180,207,228);fill(s,ren,r,theme().field);outline(s,ren,r,active?theme().accent:theme().border);drawText(s,ren,r.x+10,r.y+11,value+(active?"_":""),2,235,242,248);}
 
 // Display the native desktop file/folder chooser. No embedded file browser.
 // Linux uses the desktop's file chooser (zenity or KDE kdialog), macOS uses

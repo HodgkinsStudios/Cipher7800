@@ -1,4 +1,6 @@
-# Cipher7800 v0.2 — GitHub Release Readiness
+# Cipher7800 v0.2 — GitHub Release Readiness (historical)
+
+For the current candidate see [v0.3 release readiness](RELEASE_READINESS_v0.3.md).
 
 **Scope:** cleaned and locally verified v0.2 source; GitHub publication is handled by the release workflow.
 

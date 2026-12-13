@@ -19,14 +19,14 @@ h=bytearray(128);h[0]=3;h[1:10]=b'ATARI7800';h[17:49]=b'CP111 FRONTEND TEST'.lju
 with zipfile.ZipFile(p/'game.zip','w',compression=zipfile.ZIP_DEFLATED) as z:z.writestr('game.a78',h+rom)
 PY
 xvfb-run -a ./bin/Cipher7800 "$tmp/game.zip" --desktop-smoke
-for view in game controller hardware about cheats; do
+for view in game controller hardware about cheats preferences shortcuts; do
     xvfb-run -a ./bin/Cipher7800 --preview "$tmp/$view.png" --view "$view"
 done
 python3 - "$tmp" <<'PY'
 import sys,struct
 from pathlib import Path
 p=Path(sys.argv[1]); root=p/'data/HodgkinsStudios/Cipher7800'
-for view in ['game','controller','hardware','about','cheats']:
+for view in ['game','controller','hardware','about','cheats','preferences','shortcuts']:
     b=(p/f'{view}.png').read_bytes(); assert b[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack('>II',b[16:24])==(1100,720),view
 shots=list((root/'Screenshots').glob('*.png')); assert len(shots)==1
 assert struct.unpack('>II',shots[0].read_bytes()[16:24])==(320,240)
@@ -35,5 +35,5 @@ b=avi[0].read_bytes(); assert b[:4]==b'RIFF' and b[8:12]==b'AVI ' and b'idx1' in
 assert len(list((root/'SaveState').glob('*.rpl')))==1
 assert (root/'TAS/self-test.tas').exists()
 assert 'bind 0 4 6 ' in (root/'config/desktop.ini').read_text()
-print('PASS: 5 desktop panel previews, native 320x240 PNG, indexed AVI with audio, replay slot, input movie and persisted binding')
+print('PASS: 7 desktop panel previews, native 320x240 PNG, indexed AVI with audio, replay slot, input movie and persisted binding')
 PY

@@ -27,7 +27,7 @@ inline bool atomicWrite(const fs::path& p,const Bytes& b){
     if(ok){fs::rename(tmp,p,ec);ok=!ec;}if(!ok)fs::remove(tmp,ec);return ok;
 }
 inline bool atomicText(const fs::path& p,const std::string& t){return atomicWrite(p,Bytes(t.begin(),t.end()));}
-inline fs::path dataRoot(){const char* d=getenv("XDG_DATA_HOME");const char* h=getenv("HOME");return (d&&*d?fs::path(d):h&&*h?fs::path(h)/".local/share":fs::path("."))/"HodgkinsStudios/Cipher7800";}
+inline fs::path dataRoot(){const char* d=getenv("XDG_DATA_HOME");const char* h=getenv("HOME");return (d&&d[0]=='/'?fs::path(d):h&&*h?fs::path(h)/".local/share":fs::path("."))/"HodgkinsStudios/Cipher7800";}
 inline std::string hex(unsigned x,int width){std::ostringstream o;o<<std::hex<<std::uppercase<<std::setw(width)<<std::setfill('0')<<x;return o.str();}
 inline std::string safe(std::string s){for(char& c:s)if(!std::isalnum(static_cast<unsigned char>(c))&&c!='-'&&c!='_')c='_';if(s.size()>96)s.resize(96);return s.empty()?"7800":s;}
 inline std::string identity(const fs::path& p){auto b=read(p);if(b.empty())return {};return safe(p.stem().string())+"-"+hex(::crc32(0,b.data(),b.size()),8);}

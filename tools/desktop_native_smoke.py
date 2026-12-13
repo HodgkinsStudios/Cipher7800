@@ -29,9 +29,12 @@ def key(name,on=True):
 def tap(name):key(name);key(name,False)
 def click(w,x,y):
     focus(w);t=r.translate_coords(w,x,y);xtest.fake_input(d,X.MotionNotify,x=t.x,y=t.y);xtest.fake_input(d,X.ButtonPress,1);xtest.fake_input(d,X.ButtonRelease,1);d.sync();time.sleep(.25)
-def menurow(w,i):click(w,35,18);click(w,60,38+i*32+15)
+def menurow(w,i):click(w,35,14);click(w,60,28+i*28+14)
+def hscrow(w,i):menurow(w,3);click(w,410,28+3*28+i*28+14)
 def choose(w,row,title,path):
-    menurow(w,row);dialog=waitwin(title);focus(dialog);time.sleep(.3)
+    if row == "hsc":hscrow(w,0)
+    else:menurow(w,row)
+    dialog=waitwin(title);focus(dialog);time.sleep(.3)
     key('Control_L');tap('l');key('Control_L',False);time.sleep(.3)
     for ch in str(path):tap({'/':'slash','.':'period','-':'minus','_':'underscore'}.get(ch,ch))
     tap('Return');time.sleep(1.2)
@@ -39,18 +42,18 @@ def choose(w,row,title,path):
     if any((q.get_wm_name() or '').startswith(title) and q.get_attributes().map_state==X.IsViewable for q in r.query_tree().children):tap('Return');time.sleep(1)
     focus(w);time.sleep(.25)
 try:
-    w=waitwin('Cipher7800 - Ubuntu');focus(w)
-    choose(w,2,'Import NTSC / PAL BIOS',p/'ntsc.rom')
-    choose(w,2,'Import NTSC / PAL BIOS',p/'pal.rom')
+    w=waitwin('Cipher7800 - 0.3');focus(w)
+    choose(w,1,'Import NTSC / PAL BIOS',p/'ntsc.rom')
+    choose(w,1,'Import NTSC / PAL BIOS',p/'pal.rom')
     assert (root/'bios/atari7800_bios.rom').stat().st_size==4096
     assert (root/'bios/atari7800_pal.rom').stat().st_size==16384
-    menurow(w,3) # BIOS bypass
-    choose(w,4,'Load High Score Cartridge ROM',p/'hsc.rom')
+    menurow(w,2) # BIOS bypass
+    choose(w,'hsc','Load High Score Cartridge ROM',p/'hsc.rom')
     choose(w,0,'Load Atari 7800 ROM',p/'game.a78')
-    time.sleep(1.0);menurow(w,6);assert save.read_bytes()==bytes([0x5a])+bytes([0x37])*2047
+    time.sleep(1.0);hscrow(w,2);assert save.read_bytes()==bytes([0x5a])+bytes([0x37])*2047
     # Windowed > fullscreen aspect > stretched > windowed.
     focus(w);tap('Escape');time.sleep(.3);tap('Escape');time.sleep(.3);tap('Escape');time.sleep(.3)
-    menurow(w,7);assert proc.wait(timeout=8)==0
+    menurow(w,4);assert proc.wait(timeout=8)==0
     assert save.read_bytes()==bytes([0x5a])+bytes([0x37])*2047
     print('PASS: real GTK chooser, dual BIOS import, BIOS bypass, HSC attach/load/save/exit, fullscreen cycling')
 finally:

@@ -124,7 +124,7 @@ Diagnostic records (`Cipher7800CpuState`, `Cipher7800MariaStats`, `Cipher7800Mar
 - Frontends must use the public C API; the provided desktop and X11 applications use `CoreClient` rather than including private emulator internals.
 - Preserve ABI major 1, exported C entry points and public structure prefixes, or explicitly bump the major with migration documentation.
 - Validate changes with `make test`, `make check-abi` and the three legacy X11 GUI smoke tests and `make gui-desktop-smoke`.
-- A Linux shared library is **not** a cross-platform binary; no Windows/macOS frontend or ABI build is claimed for v0.2.
+- A Linux shared library is **not** a cross-platform binary; no Windows/macOS frontend or ABI build is claimed for v0.3.
 
 For accuracy limitations and the distinction between static implementation review and real-hardware verification, see [System completeness and accuracy audit](SYSTEM_COMPLETENESS_ACCURACY_AUDIT.md).
 

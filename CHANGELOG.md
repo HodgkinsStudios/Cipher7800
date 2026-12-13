@@ -1,6 +1,15 @@
 # Changelog
 
-Notable Cipher7800 changes are collected here. The v0.2 entry describes a local release candidate, not a published tag.
+Notable Cipher7800 changes are collected here. v0.3 is an experimentally verified local release candidate.
+
+## v0.3 — desktop overhaul (release candidate)
+
+- Adopt the CipherNES desktop theme, Cairo text cache, six menus, Preferences categories and port-specific controller configuration.
+- Add persistent appearance, status bar, host volume, keyboard menu navigation, and open-data-folder action.
+- Move legacy input settings into the common runtime data root; preserve original files and replay formats.
+- Preserve the core and existing ABI, hardware controls and capture/replay/TAS/cheat functionality.
+- Correct preference/controller tab click handling and keyboard menu selection; add real XTest release regression and deterministic/performance comparison tools.
+- Prepare manual-only source pre-release workflow and update release documentation.
 
 ## v0.2 — experimental source preview (prepared locally)
 

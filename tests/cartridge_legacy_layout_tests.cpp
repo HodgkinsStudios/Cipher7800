@@ -7,7 +7,8 @@ using namespace cipher7800;
 static std::vector<uint8_t> image(unsigned n,unsigned type){
  std::vector<uint8_t> a(128+n*0x4000u);a[0]=1;const char* magic="ATARI7800";std::copy(magic,magic+9,a.begin()+1);
  unsigned size=n*0x4000u;a[49]=size>>24;a[50]=size>>16;a[51]=size>>8;a[52]=size;a[53]=type>>8;a[54]=type;
- for(unsigned i=0;i<n;i++)std::fill_n(a.begin()+128+i*0x4000u,0x4000u,uint8_t(0x40+i));return a;
+ for(unsigned i=0;i<n;i++)std::fill_n(a.begin()+128+i*0x4000u,0x4000u,uint8_t(0x40+i));
+ return a;
 }
 static void footer(std::vector<uint8_t>& a,size_t end){a[end-7]=0xf7;a[end-4]=0x10;a[end-3]=0xc0;a[end-6]=0x20;a[end-5]=0xc0;a[end-2]=0x30;a[end-1]=0xc0;a[end-0x4000+0x10]=0xea;}
 static void load(Cartridge& c,const std::vector<uint8_t>& a){std::string err;assert(c.loadMemory(a.data(),a.size(),"synthetic",err));assert(c.bytes().size()==a.size()-128);assert(std::equal(c.bytes().begin(),c.bytes().end(),a.begin()+128));}

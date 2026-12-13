@@ -1,4 +1,4 @@
-# Cipher7800 v0.2 - portable shared core and SDL2 desktop / X11 fallback.
+# Cipher7800 v0.3 - portable shared core and SDL2 desktop / X11 fallback.
 CXX ?= g++
 CC ?= gcc
 CXXFLAGS ?= -std=c++17 -O2 -g -Wall -Wextra -Wpedantic

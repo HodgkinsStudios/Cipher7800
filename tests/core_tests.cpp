@@ -59,6 +59,7 @@ int main(){
     cipher7800_debug_write(c,0x8000,2);assert(cipher7800_debug_read(c,0x8000)==0x12);
     cipher7800_debug_write(c,0x8000,0);assert(cipher7800_debug_read(c,0xc000)==0x13);
     char titleBuf[64];cipher7800_rom_title(c,titleBuf,sizeof(titleBuf));assert(std::string(titleBuf)==title);
+    auto oldConfig=tmp/"config/HodgkinsStudios/Cipher7800/input.cfg";fs::create_directories(oldConfig.parent_path());{std::ofstream old(oldConfig);old<<"Cipher7800InputV1\n0 k 4\n";}std::string migrationError;InputConfig migrated;assert(migrated.load(migrationError));assert(migrated.entries[0].key=="k");assert(fs::exists(oldConfig));assert(InputConfig::location()==tmp/"data/HodgkinsStudios/Cipher7800/config/input.cfg");assert(fs::exists(InputConfig::location()));
     InputConfig cfg;cfg.entries[0].key="q";cfg.entries[0].padButton=3;std::string error;
     assert(cfg.save(error));InputConfig loaded;assert(loaded.load(error));assert(loaded.entries[0].key=="q");loaded.resetDefaults();assert(loaded.entries[0].key=="Up");
     assert(!cipher7800_load_bios(c,(tmp/"missing.rom").c_str()));assert(cipher7800_bios_available(c));

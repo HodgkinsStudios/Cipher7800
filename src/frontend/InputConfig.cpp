@@ -1,4 +1,5 @@
 #include "InputConfig.hpp"
+#include "desktop/HostFiles.hpp"
 #include <array>
 #include <cstdlib>
 #include <fstream>
@@ -13,16 +14,18 @@ constexpr std::array<const char*,ActionCount> keyDefaults={"Up","Down","Left","R
 constexpr std::array<int,ActionCount> padDefaults={11,12,13,14,0,1,11,12,13,14,0,1,6,4,7};
 }
 InputConfig::InputConfig(){resetDefaults();}
-fs::path InputConfig::location(){
+static fs::path legacyLocation(){
     const char* x=std::getenv("XDG_CONFIG_HOME");
     if(x&&x[0]=='/')return fs::path(x)/"HodgkinsStudios"/"Cipher7800"/"input.cfg";
     const char* h=std::getenv("HOME");return fs::path(h&&*h?h:".")/".config"/"HodgkinsStudios"/"Cipher7800"/"input.cfg";
 }
+fs::path InputConfig::location(){return a7800ui::dataRoot()/"config/input.cfg";}
 const char* InputConfig::actionName(int i){return i>=0&&i<ActionCount?names[i]:"Unknown";}
 int InputConfig::controllerPort(int i){return i>=6&&i<=11?1:0;}
 void InputConfig::resetDefaults(){for(int i=0;i<ActionCount;i++)entries[i]={keyDefaults[i],padDefaults[i]};}
 bool InputConfig::load(std::string& error){
-    std::ifstream f(location()); if(!f){error="No saved input settings; defaults applied.";return false;}
+    std::error_code ec; bool legacy=!fs::exists(location(),ec)&&!ec;
+    std::ifstream f(legacy?legacyLocation():location()); if(!f){error="No saved input settings; defaults applied.";return false;}
     auto next=*this;next.resetDefaults();
     std::string line;
     if(!std::getline(f,line) || line!="Cipher7800InputV1") {error="Unsupported input config; defaults retained.";return false;}
@@ -33,7 +36,8 @@ bool InputConfig::load(std::string& error){
         next.entries[idx]={key,pad};
     }
     if(f.bad()){error="Error reading input config.";return false;}
-    *this=std::move(next);error.clear();return true;
+    *this=std::move(next);if(legacy){std::error_code e;fs::create_directories(location().parent_path(),e);if(!e)fs::copy_file(legacyLocation(),location(),fs::copy_options::none,e);}
+    error.clear();return true;
 }
 bool InputConfig::save(std::string& error) const{
     std::error_code ec;auto p=location();fs::create_directories(p.parent_path(),ec);
