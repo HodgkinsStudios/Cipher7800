@@ -1,6 +1,8 @@
-# Cipher7800 v0.3 — release readiness
+# Cipher7800 — v0.3 release verification
 
-Experimental Linux source pre-release candidate, verified locally December 13, 2026. No GitHub publication has been performed or authorized for this pass.
+[Documentation index](README.md) · [Project README](../README.md)
+
+Experimental Linux source pre-release candidate, verified locally December 13, 2026. This document records the local preparation stage, before publication; see the [GitHub release page](https://github.com/HodgkinsStudios/Cipher7800/releases/tag/v0.3) for distribution status.
 
 | Local release gate | Result |
 |---|---|
