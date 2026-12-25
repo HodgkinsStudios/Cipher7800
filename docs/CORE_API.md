@@ -1,4 +1,6 @@
-# Cipher7800 — Public C API Reference
+# Cipher7800 — Core API
+
+[Documentation index](README.md) · [Project README](../README.md)
 
 **Library:** `libCipher7800Core.so.1` · **API version:** v1.16 (`0x00010010`) · **Exported functions:** 62 · **Implementation:** C++17 with a C-callable interface.
 
