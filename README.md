@@ -30,6 +30,8 @@ Cipher7800 is an independent, experimental Atari 7800 emulator for Linux, develo
 > [!IMPORTANT]
 > Cipher7800 is an experimental pre-release, not a cycle-accurate or gameplay-certified emulator. The v0.3 desktop update retains the v0.2 core; the historical ROM sweep was not repeated. No commercial game is certified as fully playable.
 
+**Platform support:** Linux (available), Windows and macOS (coming soon).
+
 ## What's new in 0.3
 
 - Redesigned six-menu desktop with CipherNES-style System, Light and Dark appearances, compact menus, status bar and optional Cairo text rendering.
@@ -93,7 +95,7 @@ sudo apt install build-essential libx11-dev libminizip-dev zlib1g-dev \
 ./bin/Cipher7800
 ```
 
-Use `libgtk-3-0` on older Ubuntu distributions. Cairo is optional; SDL2 and GTK3 are dynamically loaded. Linux with X11 or XWayland is the supported desktop target. Native Windows and macOS builds are not provided.
+Use `libgtk-3-0` on older Ubuntu distributions. Cairo is optional; SDL2 and GTK3 are dynamically loaded. Linux with X11 or XWayland is the supported desktop target. Native Windows and macOS builds are not yet provided.
 
 Open a legally obtained ROM or ZIP using **File → Open ROM**, or drag it onto the window. Launch with `--legacy-x11` as the sole argument for the previous interface (its chooser uses zenity or kdialog).
 
