@@ -2,7 +2,7 @@
   <img src="assets/icons/Cipher7800_256.png" width="144" alt="Cipher7800 logo" />
 </p>
 <h1 align="center">Cipher7800</h1>
-<p align="center"><strong>Atari 7800 emulation for Linux</strong><br />Independent C++17 core · SDL2 desktop frontend · Reproducible hardware testing</p>
+<p align="center"><strong>Atari 7800 emulation for Linux</strong><br />C++17 / SDL2</p>
 <p align="center">
   <a href="https://github.com/HodgkinsStudios/Cipher7800/releases/tag/v0.3"><img alt="Source version v0.3 (experimental)" src="https://img.shields.io/badge/version-v0.3-2563eb?style=flat-square" /></a>
   <img alt="Linux" src="https://img.shields.io/badge/platform-Linux-475569?style=flat-square" />
@@ -14,39 +14,38 @@
   <a href="https://github.com/HodgkinsStudios/Cipher7800/releases/tag/v0.3"><strong>Download</strong></a> ·
   <a href="docs/DESKTOP_USER_GUIDE.md">User guide</a> ·
   <a href="docs/BUILD_AND_USAGE.md">Build from source</a> ·
-  <a href="#documentation">Documentation</a> ·
+  <a href="docs/README.md">Documentation</a> ·
   <a href="docs/RELEASE_NOTES_v0.3.md">Release notes</a> ·
   <a href="#compatibility">Compatibility</a>
 </p>
 
 ## Overview
 
-Cipher7800 is an independent, experimental Atari 7800 emulator for Linux, developed by HodgkinsStudios. It combines a portable C++17 hardware core (`libCipher7800Core.so.1`) with an SDL2 desktop interface and an optional legacy X11 frontend. Development emphasizes reproducible hardware tests, accurate timing and support for a range of cartridge boards.
+Cipher7800 is an Atari 7800 emulator for Linux written in C++17 with an SDL2 desktop frontend. Its standalone shared core exposes a C-compatible API, with an optional legacy X11 frontend.
 
-| BIOS startup (v0.2) | BIOS bypass startup (v0.2) | Synthetic regressions (v0.3) |
+| Regional BIOS startup (v0.2) | BIOS bypass startup (v0.2) | Synthetic regressions (v0.3) |
 | :---: | :---: | :---: |
-| **80.11%** (1,341 / 1,674) | **87.04%** (1,457 / 1,674) | **99 / 99** |
+| **1,341 / 1,674 (80.11%)** | **1,457 / 1,674 (87.04%)** | **99 / 99** |
 
-> [!IMPORTANT]
-> Cipher7800 is an experimental pre-release, not a cycle-accurate or gameplay-certified emulator. The v0.3 desktop update retains the v0.2 core; the historical ROM sweep was not repeated. No commercial game is certified as fully playable.
+**Source version:** v0.3 (experimental prerelease).
 
 **Platform support:** Linux (available), Windows and macOS (coming soon).
 
-## What's new in 0.3
+The v0.3 desktop update retains the v0.2 core. Startup results are historical and do not establish full-game playability or cycle accuracy.
 
-- Redesigned six-menu desktop with CipherNES-style System, Light and Dark appearances, compact menus, status bar and optional Cairo text rendering.
-- Unified seven-category Preferences, per-port controller configuration, keyboard menu navigation and host volume adjustment.
-- Redesigned Atari hardware, RAM cheats, About and keyboard-shortcut panels; corrected tab hit testing and keyboard navigation.
-- Consistent runtime storage and safe migration of legacy input settings.
-- Preserved BIOS and High Score Cartridge handling, region and expansion selection, replay-based saves, rewind, TAS, captures and the legacy X11 fallback.
+## Release highlights — v0.3
 
-[Release notes](docs/RELEASE_NOTES_v0.3.md) · [Changelog](CHANGELOG.md) · [Verification results](docs/RELEASE_READINESS_v0.3.md)
+- Updated SDL2 desktop with System, Light and Dark themes and optional Cairo text rendering.
+- Unified preferences, per-port controller configuration and keyboard navigation.
+- Improved hardware settings, cheat management and host volume controls.
+- Centralized user data storage with safe legacy input migration.
+- Preserved the hardware core, BIOS and High Score Cartridge handling, replay states, rewind, TAS and recording.
+
+[Release notes](docs/RELEASE_NOTES_v0.3.md) · [Changelog](CHANGELOG.md) · [Release verification](docs/RELEASE_READINESS_v0.3.md)
 
 ## Desktop experience
 
-Six compact menus, Light/Dark/System appearance, unified preferences, configurable keyboard and gamepad input, aspect-preserving and stretched fullscreen modes, replay states, rewind, screenshots and AVI capture.
-
-[Controller configuration](assets/screenshots/light-controller.png) · [Preferences](assets/screenshots/dark-preferences.png) · [Light appearance](assets/screenshots/light-game.png) · [Atari hardware settings](assets/screenshots/dark-hardware.png)
+The SDL2 frontend supports configurable keyboard and gamepad input, fullscreen modes, unified preferences, replay states, rewind, screenshots and AVI recording. See the [user guide](docs/DESKTOP_USER_GUIDE.md) for configuration and controls.
 
 ## Compatibility
 
@@ -62,7 +61,7 @@ Six compact menus, Light/Dark/System appearance, unified preferences, configurab
 | **Total** | **1,674** | **1,674** |
 | **Confirmed startup share** | **80.11%** | **87.04%** |
 
-The December 6, 2026 v0.2 assessment exercised 1,674 distinct A78 files in both modes, for **3,348 / 3,348 recorded configurations**. Across both modes, 1,340 ROMs passed in both, 118 passed in exactly one, and 216 had no confirmed pass. Rates include the entire inventory, including bad dumps and unsupported hardware.
+The December 6, 2026 v0.2 assessment exercised 1,674 distinct A78 files in both modes, for **3,348 / 3,348 recorded configurations**. Across both modes, 1,340 ROMs passed in both, 118 passed in exactly one, and 216 had no confirmed pass. Rates include the entire inventory, including bad dumps and unsupported hardware. The tested collection is not exhaustive; additional releases, revisions and homebrew may remain untested. All compatibility percentages refer to this collection only.
 
 A PASS indicates a recognizable title, menu, playfield or equivalent startup milestone, not complete gameplay. Each original file is identified by SHA-256; the initial headless test used idle input and a maximum of 600 emulated frames. A successful execution window alone is not a PASS, and UNVERIFIED entries are not counted as passes. Authentic BIOS rejection is distinguished from native execution failures in the register.
 
@@ -80,6 +79,8 @@ A PASS indicates a recognizable title, menu, playfield or equivalent startup mil
 | Synthetic NTSC/PAL framebuffer and PCM comparison | Identical to v0.2 |
 
 The regression suites cover selected CPU, MARIA, RIOT, TIA, POKEY, cartridge, expansion and peripheral behaviors. The unchanged core and public headers were checked during v0.3 release preparation. These are synthetic and local engineering results, not a universal hardware accuracy percentage or physical-hardware certification.
+
+The [accuracy documentation](docs/ACCURACY.md) describes test coverage, supporting evidence and reproduction procedures. A comprehensive scored external diagnostic ROM register has not been established.
 
 [System completeness and accuracy audit](docs/SYSTEM_COMPLETENESS_ACCURACY_AUDIT.md) · [Release readiness and verification](docs/RELEASE_READINESS_v0.3.md)
 
@@ -149,7 +150,7 @@ ZIP decoding supports Store and Deflate with CRC checks; ambiguous archives are 
 | Open ROM / keyboard menu navigation | Ctrl+O / Ctrl+F1 |
 | Configure keyboard or controller | Settings → Controller mapping |
 
-Runtime data is stored under `~/.local/share/HodgkinsStudios/Cipher7800/` by default, including configuration, BIOS images, high scores, replay states, screenshots, videos, TAS movies and cheats. Absolute `XDG_DATA_HOME` and custom recording directories remain supported. See the [desktop user guide](docs/DESKTOP_USER_GUIDE.md) for menus, shortcuts and replay restrictions.
+See the [desktop user guide](docs/DESKTOP_USER_GUIDE.md) for configuration, save file locations, recording and replay restrictions.
 
 ## Known limitations
 
@@ -171,6 +172,8 @@ Runtime data is stored under `~/.local/share/HodgkinsStudios/Cipher7800/` by def
 | [Contributing](CONTRIBUTING.md) | [Development history](docs/DEVELOPMENT_HISTORY.md) |
 | [Security reporting](SECURITY.md) | [v0.3 verification history](docs/RELEASE_READINESS_v0.3.md) |
 | [Licensing status](docs/LICENSING.md) | [Historical v0.2 release notes](docs/RELEASE_NOTES_v0.2.md) |
+
+See the [documentation index](docs/README.md) for additional technical references.
 
 ## Reporting issues
 
