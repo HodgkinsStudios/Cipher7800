@@ -1,7 +1,9 @@
-# Cipher7800 — ROM Compatibility (v0.2)
+# Cipher7800 — Game compatibility — historical v0.2
+
+[Documentation index](README.md) · [Project README](../README.md)
 
 **HodgkinsStudios · Atari 7800 · Experimental release**  
-**Assessment:** Complete initial sweep (December 6, 2026)  
+**Assessment:** Historical startup verification (December 6, 2026)  
 **Scope:** startup/title screen or recognizable equivalent; not full gameplay certification.
 
 This release-specific assessment uses the unchanged v0.2 core from the verified source candidate. Every recorded result comes from a new headless execution; prior review records are used only as exact SHA-256 references for freshly reproduced title/equivalent frames. No inherited classification is counted without a fresh run.
@@ -24,7 +26,7 @@ This release-specific assessment uses the unchanged v0.2 core from the verified 
 | NOT TESTED | 0 | 0 |
 | **Total inventory** | **1,674** | **1,674** |
 
-All 1,674 inventory entries were exercised in both modes. Rates use the entire supplied collection, including bad dumps and specialized hardware.
+All 1,674 inventory entries were exercised in both modes. Rates use the entire supplied collection, including bad dumps and specialized hardware. The collection is not exhaustive; additional releases, revisions and homebrew may remain untested. The v0.3 desktop update retained the v0.2 core and these historical verdicts.
 
 | Metric | BIOS | Bypass |
 | --- | ---: | ---: |
