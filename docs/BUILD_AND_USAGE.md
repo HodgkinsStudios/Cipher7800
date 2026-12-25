@@ -1,6 +1,8 @@
-# Cipher7800 — Build & Usage Guide
+# Cipher7800 — Build and installation
 
-**Project:** HodgkinsStudios Cipher7800 · **Status:** experimental v0.3 local source candidate · **Language:** C++17 · **Target:** Ubuntu/Linux with X11 or XWayland · **IDE:** Code::Blocks optional.
+[Documentation index](README.md) · [Project README](../README.md)
+
+**Project:** HodgkinsStudios Cipher7800 · **Status:** experimental v0.3 source release · **Language:** C++17 · **Target:** Ubuntu/Linux with X11 or XWayland · **IDE:** Code::Blocks optional.
 
 The emulator consists of the independent `libCipher7800Core.so.1` shared library and the SDL2 desktop frontend. The original X11 application is an optional fallback. The core does not directly link X11 or SDL2; the public C header is `include/cipher7800/core_api.h`.
 
