@@ -1,6 +1,8 @@
-# Cipher7800 v0.3 — Desktop overhaul
+# Cipher7800 — v0.3 release notes
 
-Cipher7800 v0.3 is an experimental Atari 7800 emulator source update for Linux. This version focuses on the desktop experience, using the CipherNES visual style while preserving the independent C++17 core and its C ABI.
+[Documentation index](README.md) · [Project README](../README.md)
+
+Cipher7800 v0.3 is an experimental Atari 7800 emulator source update for Linux. This version focuses on the desktop experience, while preserving the independent C++17 core and its C ABI.
 
 ## What's new
 
@@ -8,8 +10,8 @@ Cipher7800 v0.3 is an experimental Atari 7800 emulator source update for Linux. 
 - Seven-category Preferences screen, port-specific controller configuration, keyboard menu navigation and configurable host volume.
 - Redesigned hardware, cheat, About and keyboard-shortcut screens.
 - Consistent runtime storage at `~/.local/share/HodgkinsStudios/Cipher7800/`, with safe legacy input migration. Absolute `XDG_DATA_HOME` and explicitly chosen recording directories remain supported.
-- Fix preference and controller tab mouse hit testing and keyboard selection from mouse-opened menus.
-- Preserve BIOS and HSC handling, region and expansion policies, replay-based saves and rewind, capture, TAS, cheats and the legacy X11 fallback.
+- Fixed preference and controller tab mouse hit testing and keyboard selection from mouse-opened menus.
+- Preserved BIOS and HSC handling, region and expansion policies, replay-based saves and rewind, capture, TAS, cheats and the legacy X11 fallback.
 
 ## Verification and limitations
 
