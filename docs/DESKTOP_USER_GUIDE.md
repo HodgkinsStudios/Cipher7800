@@ -1,12 +1,14 @@
-# Cipher7800 v0.3 — Desktop user guide
+# Cipher7800 — User guide
 
-The v0.3 desktop frontend adapts the maintainer-provided CipherNES visual style and retains the v0.2 Atari-specific command handlers. The Atari 7800 emulation core remains separate from the desktop. The SDL2 desktop is now the default; run `./bin/Cipher7800 --legacy-x11` for the previous X11 application.
+[Documentation index](README.md) · [Project README](../README.md)
 
-## Start
+The v0.3 SDL2 desktop retains the v0.2 Atari-specific command handlers. The Atari 7800 emulation core remains separate from the desktop. The SDL2 desktop is now the default; run `./bin/Cipher7800 --legacy-x11` for the previous X11 application.
+
+## Getting started
 
 On Ubuntu 24.04 install `libsdl2-2.0-0 libgtk-3-0t64 libx11-6 libminizip1 zlib1g libstdc++6` (use `libgtk-3-0` on older distributions). From source, install `build-essential libx11-dev libminizip-dev zlib1g-dev` and run `./build_emulator.sh`. Launch `./bin/Cipher7800` or pass a ROM path as the first argument. Open a ROM or ZIP in File > Open ROM, or drop a file on the main window. No games, BIOS or HSC firmware are distributed.
 
-The desktop uses CipherNES-style neutral panels, optional Cairo sans-serif text, six menus, and System/Light/Dark appearance preferences. It starts windowed at 1100 × 720; resize as needed. The game uses nearest-neighbor aspect-preserving display unless stretched mode is selected. ESC cycles windowed, aspect-preserving fullscreen and stretched fullscreen. F11 toggles between windowed and aspect-preserving fullscreen (from either fullscreen mode it returns to windowed). Menus hide in fullscreen gameplay. ESC during replay reconstruction cancels the operation. Opening menus or configuration panels suspends emulation and clears the host audio queue.
+The desktop uses neutral panels, optional Cairo sans-serif text, six menus, and System/Light/Dark appearance preferences. It starts windowed at 1100 × 720; resize as needed. The game uses nearest-neighbor aspect-preserving display unless stretched mode is selected. ESC cycles windowed, aspect-preserving fullscreen and stretched fullscreen. F11 toggles between windowed and aspect-preserving fullscreen (from either fullscreen mode it returns to windowed). Menus hide in fullscreen gameplay. ESC during replay reconstruction cancels the operation. Opening menus or configuration panels suspends emulation and clears the host audio queue.
 
 ## Menus
 
