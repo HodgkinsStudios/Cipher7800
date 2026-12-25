@@ -1,7 +1,11 @@
-# Cipher7800 — System Completeness & Accuracy Audit
+# Cipher7800 — System completeness and accuracy — historical v0.2
+
+[Documentation index](README.md) · [Project README](../README.md)
 
 **HodgkinsStudios · v0.2 experimental source — engineering review**  
 Review date: 2026-12-06 (America/Toronto)
+
+For later v0.3 verification and reproduction links, see [hardware accuracy](ACCURACY.md).
 
 ## Executive assessment
 
