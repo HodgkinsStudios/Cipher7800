@@ -44,8 +44,6 @@ Cipher7800 is an independent, experimental Atari 7800 emulator for Linux, develo
 
 Six compact menus, Light/Dark/System appearance, unified preferences, configurable keyboard and gamepad input, aspect-preserving and stretched fullscreen modes, replay states, rewind, screenshots and AVI capture.
 
-<p align="center"><img src="assets/screenshots/dark-game.png" width="700" alt="Cipher7800 desktop in Dark appearance" /></p>
-
 [Controller configuration](assets/screenshots/light-controller.png) · [Preferences](assets/screenshots/dark-preferences.png) · [Light appearance](assets/screenshots/light-game.png) · [Atari hardware settings](assets/screenshots/dark-hardware.png)
 
 ## Compatibility
